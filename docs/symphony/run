@@ -18,8 +18,10 @@ binary="$(cd "$(dirname "$binary")" && pwd)/$(basename "$binary")"
 expected=b85d78b25cd5cacff92424416f6a3af7cafee5d675f56b5cd26d22d601c2026d
 actual="$(shasum -a 256 "$binary" | awk '{print $1}')"
 test "$actual" = "$expected" || { echo "Binary checksum differs from the pinned PuzzleMaker v0.0.3 release. Review compatibility before changing the pin." >&2; exit 1; }
-if command -v lsof >/dev/null && lsof -nP -iTCP:41732 -sTCP:LISTEN >/dev/null 2>&1; then
-  echo "Overlap dashboard port 41732 is occupied; inspect the existing session." >&2
+port="${OVERLAP_SYMPHONY_PORT:-41732}"
+[[ "$port" =~ ^[1-9][0-9]{3,4}$ ]] && (( port >= 1024 && port <= 65535 )) || { echo "Invalid Overlap port." >&2; exit 1; }
+if command -v lsof >/dev/null && lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then
+  echo "Overlap dashboard port $port is occupied; inspect the existing session." >&2
   exit 1
 fi
 
@@ -30,7 +32,7 @@ mkdir -p "$runtime/logs"
 cd "$runtime"
 cp "$script_dir/workflow.md" "$PWD/workflow.md"
 echo "Watching RTPeachGames/Overlap for reviewed issues labeled symphony."
-echo "Dashboard: http://127.0.0.1:41732/; local runtime: $PWD"
+echo "Dashboard: http://127.0.0.1:$port/; local runtime: $PWD"
 exec "$binary" \
   --i-understand-that-this-will-be-running-without-the-usual-guardrails \
-  --port 41732 --logs-root "$PWD/logs" "$PWD/workflow.md"
+  --port "$port" --logs-root "$PWD/logs" "$PWD/workflow.md"

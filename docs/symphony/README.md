@@ -24,3 +24,5 @@ Issue order is dependency-driven, not just numerical. After #1, #2 and #11 becom
 ## Morning handoff
 
 The lead records local commit SHAs, integrated and blocked issue numbers, actual verification, editor screenshots or local artifact paths if available, remaining labels, and exactly how to reproduce. No remote publication, release or issue closure is implied by a local commit. The user can review the integrated Unity project directly, then decide what to push.
+
+If another workload owns 41732, leave it running. Check a free loopback port and set `OVERLAP_SYMPHONY_PORT=41733` for the runner. Set `OVERLAP_SYMPHONY_HOME` to an absolute directory outside the integration checkout to keep logs and clones out of Git.
