@@ -1,5 +1,7 @@
 # Overlap · morning handoff · 27 December 2026 EET
 
+> The [arcade playtest and Web build](../ARCADE.md) supersede the player instructions and timing below. This earlier record remains available for comparison.
+
 Local branch `modernization` contains the verified game through #10 and the #15 QA tools. **Stage five needs a paired playtest.** Adding 200 ms of response delay dropped the scripted deliberate runner from 108 clears to 19 across the same 128 seeds. **Play the local Apple Silicon build first.** The two-player runner/shooter swap, Opening, Tutorial, credits and original art are retained. The stages, pickup value and slowdown are experiments. The independent visual studies need review. The lead recommends testing Neon Arcade first, with glow off.
 
 ## Play or inspect

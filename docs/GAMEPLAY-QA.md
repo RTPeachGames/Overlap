@@ -1,5 +1,7 @@
 # Gameplay verification and balance experiments
 
+> The [arcade playtest and Web build](ARCADE.md) supersede the player instructions and timing below. This earlier record remains available for comparison.
+
 Run from the repository root. The CLI compiles the actual [simulation](../Overlap/Assets/Simulation) and two plain C# helpers from the Editor test assembly. It needs the .NET 10 SDK and no Unity installation or external package. Keep outputs below ignored `Temp/`.
 
 ## Seed batch
