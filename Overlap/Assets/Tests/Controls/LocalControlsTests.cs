@@ -43,12 +43,14 @@ public class LocalControlsTests : InputTestFixture
         InputSystem.QueueStateEvent(keys, new KeyboardState(Key.W, Key.LeftArrow, Key.Q, Key.RightShift));
         InputSystem.Update();
         Assert.AreEqual(Focus | ShooterUp | Left, Step());
-        Assert.AreEqual(1, game.Focus.Charges);
+        Assert.Zero(game.Focus.Charges);
         for (int i = 0; i < 32; i++) Assert.AreEqual(None, Step() & Focus);
-        Assert.AreEqual(1, game.Focus.Charges);
+        Assert.Zero(game.Focus.Charges);
         InputSystem.QueueStateEvent(keys, new KeyboardState());
         InputSystem.Update();
 
+        for (int i = 0; i < 150; i++) Step();
+        Assert.AreEqual(1, game.Focus.Charges);
         controls.SetRoles(true);
         Press(first.buttonSouth);
         Release(first.buttonSouth);

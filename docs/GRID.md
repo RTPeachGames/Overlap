@@ -1,6 +1,6 @@
-# Overlap grid and replay v4
+# Overlap grid and replay v5
 
-The rules live in `Overlap/Assets/Simulation`. The assembly has no Unity references. One `GridSimulation` covers one Game or Tutorial scene, including level changes. The seed, Focus settings and inputs determine the entire run. See the [jam trace](investigation/ARCHITECTURE.md) for the source measurements and [migration](investigation/MIGRATION.md) for the observed overlap.
+The rules live in `Overlap/Assets/Simulation`. The assembly has no Unity references. One `GridSimulation` covers one Game or Tutorial scene, including level changes. The seed, stage sequence, Focus settings and inputs determine the entire run. See the [jam trace](investigation/ARCHITECTURE.md) for the source measurements and [migration](investigation/MIGRATION.md) for the observed overlap.
 
 ## Reproduce a run
 
@@ -9,8 +9,8 @@ In Play Mode, read `TetrisRoot.Recording.ToString()` on the live component. Afte
 ```csharp
 using Overlap.Simulation;
 
-var replay = Replay.Parse("Overlap 4 0 0 21 2 30 50 150\n10 80\n");
-var game = new GridSimulation(replay.Seed, replay.Tutorial, replay.Focus);
+var replay = Replay.Parse("Overlap 5 0 0 21 2 30 50 150\nStages 1 0 0\nSRPZH 700 20 1 0\n10 80\n");
+var game = new GridSimulation(replay.Seed, replay.Tutorial, replay.Focus, replay.Sequence);
 foreach (var input in replay.Inputs())
 {
     game.Step(input);
@@ -18,7 +18,9 @@ foreach (var input in replay.Inputs())
 }
 ```
 
-The example fires right on tick 10 after moving the shooter up. Tick 20 spawns a falling piece and tick 21 advances it. The header contains `Overlap VERSION SEED MODE TICKS CAPACITY DURATION SPEED RECHARGE`. The last four values store the [Focus settings](#shared-focus-prototype) in charges, player ticks, percent and player ticks respectively. Unsigned decimal seed, mode 0 for Game or 1 for Tutorial, and total duration in 100 ms ticks. Following lines contain `TICK MASK` in strictly increasing order from tick 1. Omitted ticks are idle. Numbers are decimal with one space between fields. The parser accepts LF and CRLF and rejects incompatible versions, duplicate or out-of-range ticks, and empty or oversized masks.
+The example fires right on tick 10 after moving the shooter up. Tick 20 spawns a falling piece and tick 21 advances it. The header contains `Overlap VERSION SEED MODE TICKS CAPACITY DURATION SPEED RECHARGE`. The last four values store the [Focus settings](#shared-focus-prototype) in charges, player ticks, percent and player ticks respectively. Unsigned decimal seed, mode 0 for Game or 1 for Tutorial, and total duration in 100 ms ticks. For Game, read a second line `Stages COUNT FINITE_TRIAL SECOND_CHANCE_ENABLED` and exactly COUNT rows of `PATTERN MOVE_MS SPAWN_TICKS GRANT_FOCUS GRANT_SECOND_CHANCE`. Flags use 0 or 1. The example uses one stage. Tutorial omits the stage section. See the [stage definitions](#stage-prototype) below.
+
+Following lines contain `TICK MASK` in strictly increasing order from tick 1. Omitted ticks are idle. Numbers are decimal with one space between fields. The parser accepts LF and CRLF and rejects incompatible versions, duplicate or out-of-range ticks, and empty or oversized masks.
 
 | Role | Mask bits |
 | --- | --- |
@@ -26,7 +28,7 @@ The example fires right on tick 10 after moving the shooter up. Tick 20 spawns a
 | Shooter | Up 16, down 32, fire right 64 (A initially), fire left 128 (D initially) |
 | Shared | Focus 256 |
 
-Bits combine by OR. Recording occurs after [device mapping and buffering](#local-controls). Version 4 rejects older recordings. The ninth input bit records a shared request, including requests that the simulation ignores during the effect or at zero stock. Pause duration, scene navigation and physical key timing are outside the trace. Bump the version if changing these rules, the layout, PRNG or input encoding. The seed-zero routes in `Assets/Tests/Simulation/GridTests.cs` exercise seven swaps through tick 1160 and the tutorial goal at tick 163. The seven-goal test prints the recording in its NUnit output.
+Bits combine by OR. Recording occurs after [device mapping and buffering](#local-controls). Version 5 rejects older recordings. The ninth input bit records a shared request, including requests that the simulation ignores during the effect or at zero stock. Pause duration, scene navigation and physical key timing are outside the trace. Bump the version if changing these rules, the layout, PRNG or input encoding. The seed-zero routes in `Assets/Tests/Simulation/GridTests.cs` exercise seven swaps through tick 1168 and the tutorial goal at tick 163. The seven-goal test prints the recording in its NUnit output.
 
 ## Local controls
 
@@ -59,7 +61,7 @@ Tune the four fields on Game's TetrisRoot before starting a run. Defaults come f
 
 | Field | Default | Rule |
 | --- | --- | --- |
-| Focus Capacity | 2 | Start full. A retry starts a new stock. |
+| Focus Capacity | 2 | Start and retry with one charge. Recharge starts immediately below capacity. |
 | Focus Duration Ticks | 30 | Three seconds of play including the activation tick. |
 | Focus Speed Percent | 50 | Board advances at half speed. Accepts 1 through 99. |
 | Focus Recharge Ticks | 150 | Restore one charge per 15 seconds of unfocused play up to the cap. |
@@ -68,40 +70,64 @@ A press survives release for up to 250 ms. Requests from both seats merge into o
 
 Each player tick contributes 100 hundredths of a board tick normally, or the configured percentage during Focus. Keep fractions through expiry. Falling pieces, travelling shots, riders and the stage spawn schedule use this clock. Shots still launch immediately. Runner steps, shooter turns and firing cooldown use player ticks. The match timer keeps measuring real active time. Focus leaves Unity's global time scale alone.
 
+## Stage prototype
+
+Tune **Stages** on Game's TetrisRoot in the Inspector before Play. The simulation snapshots the list and both toggles once per run. Defaults live in `Assets/Simulation/Stages.cs`. All values are playtest proposals.
+
+| Stage | Falling pattern | Move ms per cell | Spawn ticks | On clear |
+| --- | --- | ---: | ---: | --- |
+| 1 | SRPZH | 700 | 20 | +1 Focus |
+| 2 | SRPZH | 700 | 20 | None |
+| 3 | SRPZHZ | 650 | 19 | Second Chance if enabled |
+| 4 | SRPZHZH | 600 | 18 | +1 Focus |
+| 5 | PZHZH | 550 | 17 | None |
+
+Each fall draws one letter uniformly with the seeded run generator. S, R, P, Z and H stand for Square, Row, Plus, ZigZag and Hook. Repeated letters increase weight. Stage 2 introduces a second lane before timing changes. Later rows favor irregular supports. Shots keep all five shapes. Movement periods affect both axes. Spawn ticks are board ticks. Focus scales both clocks while the shooter and runner keep their original input rates.
+
+Use 1–32 rows, 1–32 letters per pattern, 500–700 ms and 15–20 ticks. Invalid Inspector data warns and falls back to default endless settings with rescue off. Invalid replay data is rejected. The **Finite Trial** toggle ends the run at the last authored clear and shows the adjusted result with Space to retry. Default endless play repeats the last row's challenge, keeps swapping roles and renewing Time Knot offers, and grants no further milestones. Lane groups and edges stop expanding at layout five (±7) in either mode, even with a longer list.
+
+A clear awards its row once, after that tick's spending and recharge. Both seats share stock across swaps. A Focus grant preserves partial recharge below capacity and clears the countdown at the cap. Excess rewards are lost. **Enable Second Chance** defaults off. When enabled, a marked clear banks one automatic rescue, capped at one. A bottom exit spends it, returns the runner to spawn and adds **+5 s** once to the penalty line. The board, roles, cooldown, pickups and clocks continue. A side exit costs nothing. New runs start without rescue.
+
+### Playtest changes and decision
+
+GH-9 changes starting Focus from two to one and adds the first and fourth clear rewards alongside timed recharge. The first two stages retain the previous timing. The seed-zero input fixture clears at ticks 125, 308, 471, 648, 821, 993 and 1168. This route establishes feasibility for one seed. Human pair feedback is still pending.
+
+Keep Second Chance off pending paired play. Compare the same seed and opening roles with the toggle off and on. Record the replay, clear times, discarded grants at full stock, first fall, whether both players noticed the penalty, and whether the rescued pair recovered or immediately fell again. Enable only if pairs understand the cost and find the recovery useful without erasing pressure. Record tuning changes with those observations.
+
 ## Tick order and boundaries
 
 Grid X is relative to the board centre. Y is relative to the runner start. Both actors start on the edges at rows 0 and 11. Edges start at ±3 in Game and ±2 in Tutorial. The runner's starting spot is safe without a piece. The five spawn groups, shape order, offsets and rotations are pinned to the audited scene and prefab data. Never derive support from animated transforms.
 
-1. Advance existing pieces in increasing ID order. Falling pieces move down on global multiples of seven board ticks. Shots move horizontally every seven board ticks from their birth. Carry the rider exactly once with its selected piece. Retire a piece when all four units reach or pass its outgoing edge or the bottom. Pieces pass through each other without settling.
-2. Resolve a carried exit before input. Either side returns the runner to spawn and consumes its move. A bottom exit at row −4 resets the tutorial runner or ends Game. Death clears the board and streak. Game shows the frozen run result with an optional camera shake.
-3. Only even ticks take shooter commands. Move first within rows −3 through 16 (above death through goal), then fire the preview if the cooldown allows. A raw replay mask with both vertical bits cancels movement and both firing bits prefer right. The jam's first-frame translation becomes an immediate first cell. Preserve the original leftward muzzle offset of six plus twice the streak, including Tutorial.
-4. Spawn at row 19 every 20 board ticks in Game or 35 in Tutorial, relative to level start. New pieces wait for the next fall tick. Tutorial uses a vertical Row. The simulation owns one 32-bit random stream for the preview and spawns. No random calls come from views.
+1. Advance existing pieces in increasing ID order. Falling pieces move down as the global board clock crosses a multiple of the current movement period. Shots use time since birth. Tutorial keeps a 700 ms period. Carry the rider exactly once with its selected piece. Retire a piece when all four units reach or pass its outgoing edge or the bottom. Pieces pass through each other without settling.
+2. Resolve a carried exit before input. Either side returns the runner to spawn and consumes its move. A bottom exit at row −4 resets the tutorial runner, consumes an earned rescue or ends Game. Death clears the board and streak. Game shows the frozen run result with an optional camera shake.
+3. Only even ticks take shooter commands. Move first within rows −3 through 16 (above death through goal), then fire the preview if the cooldown allows. A raw replay mask with both vertical bits cancels movement and both firing bits prefer right. The jam's first-frame translation becomes an immediate first cell. Fire left from the right edge in Game. Tutorial keeps its original six-cell offset.
+4. Spawn at row 19 at the configured cadence in Game or every 35 board ticks in Tutorial, relative to level start. New pieces wait for the next fall tick. Tutorial uses a vertical Row. The simulation owns one 32-bit random stream for the preview and spawns. No random calls come from views.
 5. Attempt one cardinal runner step with left, right, up, down priority. Only occupied cells strictly between the edges and from −4 through 16 are candidates. Prefer the current support when present, then the oldest live ID. A blocked step leaves the ride intact. Check boundaries again after a step.
-6. Reaching row 16 ends Tutorial or starts the next Game level. Clear all pieces and buffered actions, reset actors and spawn clock, widen both edges by one, and swap the two roles. Restart the shot cooldown and draw a fresh preview. Keep the PRNG stream, piece ID sequence and global fall phase. Use the last authored lane group beyond the fifth layout to avoid an invalid lookup.
+6. Reaching row 16 ends Tutorial, completes a finite trial on its last clear or starts the next Game level. Clear all pieces and buffered actions. For a new stage reset actors and spawn clock, widen both edges by one through layout five, and swap the two roles. Restart the shot cooldown and draw a fresh preview. Keep the PRNG stream, piece ID sequence and global fall phase. Use the last authored lane group beyond the fifth layout to avoid an invalid lookup.
 
 `TetrisRoot` accumulates scaled frame time and applies changes every tick. `BlockSpawner` maps IDs to pooled views and returns them only on despawn. The pool grows if exhausted. Each assignment resets the displayed shape, orientation and sprite. The old trigger scripts remain inert so scene and prefab references resolve. Actors never become children of a piece.
 
 ## Round lifecycle
 
-A new board is `Ready`. Its first tick enters `Active`. A goal records `Success` on the Goal event and `Transition` on the outgoing despawns. The same tick commits exactly one new stage and returns to `Ready`, or finishes Tutorial in `Results`. The stage parity determines controls, sprites and the Game score overlay. Repeated level notifications cannot move the edges or change the roles again. Animation is optional. A bottom exit in Game enters `Death` and ignores input until reload. Scene navigation ends the run in `Results` without appending a replay tick.
+A new board is `Ready`. Its first tick enters `Active`. A goal records `Success` on the Goal event and `Transition` on the outgoing despawns. The same tick commits exactly one new stage and returns to `Ready`, or finishes Tutorial or the finite trial in `Results`. The stage parity determines controls, sprites and the Game score overlay. Repeated level notifications cannot move the edges or change the roles again. Animation is optional. Without a banked rescue, a bottom exit in Game enters `Death` and ignores input until reload. Scene navigation ends the run in `Results` without appending a replay tick.
 
 Escape toggles `Paused` in Game and Tutorial. The music graph no longer loads Game on Escape. Pause preserves the current board and freezes its clock. Resume restores the prior state. R retires all active views and returns to Opening Screen, including from pause. Scene exits restore normal time so the scaled opening timer can run.
 
 ## Run scoring prototype
 
-Game starts a fresh `TetrisRoot.Run` when the board becomes playable. Tutorial is untimed. Death holds results until Space reloads Game or R returns to Opening Screen. Retry creates a new clock, adjustment log, stage count and board. No score is persisted.
+Game starts a fresh `TetrisRoot.Run` when the board becomes playable. Tutorial is untimed. Death or a completed trial holds results until Space reloads Game or R returns to Opening Screen. Retry creates a new clock, adjustment log, stage count and board. No score is persisted.
 
-The clock uses `Time.unscaledTimeAsDouble` and measures active intervals independently of board ticks. Both Ready and Active accept input, including during the cosmetic swap animation. Success and Transition are instantaneous in v4. A future noninteractive handoff must report its start and end to `RunScore.Observe`, just like pause. Repeated samples in one frame add no time. A slower board still costs full real time. Replay v4 reproduces the board only and cannot reconstruct real elapsed time.
+The clock uses `Time.unscaledTimeAsDouble` and measures active intervals independently of board ticks. Both Ready and Active accept input, including during the cosmetic swap animation. Success and Transition are instantaneous in v5. A future noninteractive handoff must report its start and end to `RunScore.Observe`, just like pause. Repeated samples in one frame add no time. A slower board still costs full real time. Replay v5 reproduces board events including rescues and pickups. It cannot reconstruct real elapsed time.
 
 Call `Run.TryAdjust(eventId, deltaMs)` once per scoring event with a stable run-unique ID. Negative milliseconds credit a collectible, positive milliseconds add a penalty. Duplicate IDs and inactive events are ignored. `Adjustments` exposes the accepted entries in order.
 
-The HUD and results show raw elapsed time, signed bonuses and penalties, and adjusted time. Round the elapsed total to milliseconds, subtract bonuses, add penalties and floor the result at zero. Endless comparison uses `RunResult.CompareEndless` (best first). More cleared stages win. At equal progress, compare lower adjusted time through the last clear, excluding the unfinished stage. Zero-clear runs tie. The full time through death remains visible. Finite mode and official leaderboard rules are undecided.
+The HUD and results show raw elapsed time, signed bonuses and penalties, and adjusted time. Round the elapsed total to milliseconds, subtract bonuses, add penalties and floor the result at zero. Endless comparison uses `RunResult.CompareEndless` (best first). More cleared stages win. At equal progress, compare lower adjusted time through the last clear, excluding the unfinished stage. Zero-clear runs tie. The full time through death remains visible. The finite trial ends at its last clear. Official leaderboard rules are undecided.
 
 ### Time Knots experiment
 
 The name, placement, frequency and two-second credit are prototype choices. Each Game stage offers two chances. The first falling piece carries a knot on `Unit(3)` after rotation. The third successful shot carries one at its origin, on the shooter's row. Look for the interlocked loops on the preview and the next-shot notice after firing twice. Either side can deliver the knot. Missing a carrier spends that chance. Waiting, firing more, returning to spawn or recycling views cannot raise the four-second stage limit. Only a clear renews the offers during a run. Tutorial stays untimed.
 
-At the end of piece movement and spawning, then again after a legal step, match the runner's cell against live knots. The runner must be inside the edges and above the death row. Another piece may be supporting the runner during a crossing. Remove each matched knot and emit `KnotCollected` once for its piece ID. Apply `knot:<id>` before sampling a clear. No extra random draws or input changes are involved. Replay v4 reconstructs pickups from existing inputs but does not store the clock.
+At the end of piece movement and spawning, then again after a legal step, match the runner's cell against live knots. The runner must be inside the edges and above the death row. Another piece may be supporting the runner during a crossing. Remove each matched knot and emit `KnotCollected` once for its piece ID. Apply `knot:<id>` before sampling a clear. No extra random draws or input changes are involved. Replay v5 reconstructs pickups from existing inputs but does not store the clock.
 
 For a reproducible comparison, run `GridTests.TwoStepDetourCollectsCrossingKnotAndStillClearsAtTick125`. Seed zero takes the shot knot on tick 69. Add right on 99 and left on 100 to collect the falling knot at (0, 5) and rejoin the route. Both clear on tick 125. At exactly 100 ms per tick the adjusted times are 10.5 s and 8.5 s. A detour costing two extra active seconds breaks even for one knot. This example tests feasibility only. Check actual decisions, visibility and the chime against the music with a pair before settling on tuning.
 
@@ -116,4 +142,4 @@ Run the [smoke command](DEVELOPMENT.md#smoke-test), then use its disposable proj
   -testResults "$OUT/play.xml" -logFile "$OUT/play.log"
 ```
 
-Check Edit Mode XML for `FocusTests`, `GridTests`, `ControlBufferTests`, `RunScoreTests` and `OverlapSmoke`. Play Mode runs `LocalControlsTests` and `SceneControlsTests` with a simulated keyboard and two gamepads. The scene tests call Pause, force both role assignments and drive a seed-zero goal with the animation reference removed and duplicate notifications. The Focus scene test checks real time, pause, stock and recharge text. The scoring test separately models slow motion at quarter speed, injects adjustments and rides a falling piece to death. In Game and Tutorial compare active unit centres against `Piece.Unit(0..3)` plus the world origin, including recycled shots and rotated Squares. Check the first and second swaps, blocked input, horizontal and vertical carry, edge return, death results, Space retry and tutorial goal. Test physical keys separately, including Escape twice and R while paused followed by Space on the opening screen.
+Check Edit Mode XML for `FocusTests`, `GridTests`, `ControlBufferTests`, `RunScoreTests` and `OverlapSmoke`. Play Mode runs `LocalControlsTests` and `SceneControlsTests` with a simulated keyboard and two gamepads. The scene tests call Pause, force both role assignments and drive a seed-zero goal with the animation reference removed and duplicate notifications. The Focus scene test checks real time, pause, stock and recharge text. Stage scene tests drive a one-row trial and an early rescue through the adapter, including a duplicate penalty event. The scoring test separately models slow motion at quarter speed, injects adjustments and rides a falling piece to death. In Game and Tutorial compare active unit centres against `Piece.Unit(0..3)` plus the world origin, including recycled shots and rotated Squares. Check the first and second swaps, blocked input, horizontal and vertical carry, edge return, death results, Space retry and tutorial goal. Test physical keys separately, including Escape twice and R while paused followed by Space on the opening screen.

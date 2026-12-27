@@ -60,6 +60,9 @@ public class FocusTests
     {
         var game = new GridSimulation(0, focus: new FocusSettings(2, 2, 25, 3));
         var focus = game.Focus;
+        Assert.AreEqual(1, focus.Charges);
+        for (int i = 0; i < 3; i++) game.Step();
+        Assert.AreEqual(2, focus.Charges);
         game.Step(Focus);
         game.Step(Focus);
         Assert.AreEqual(1, focus.Charges);
@@ -97,7 +100,7 @@ public class FocusTests
         var text = game.Recording.ToString();
         TestContext.WriteLine(text);
         var replay = Replay.Parse(text);
-        var copy = new GridSimulation(replay.Seed, replay.Tutorial, replay.Focus);
+        var copy = new GridSimulation(replay.Seed, replay.Tutorial, replay.Focus, replay.Sequence);
         foreach (Buttons input in replay.Inputs())
         {
             copy.Step(input);

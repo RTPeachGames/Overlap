@@ -31,7 +31,14 @@ namespace Overlap.Simulation
         internal SharedFocus(FocusSettings settings)
         {
             Settings = settings;
-            Charges = settings.Capacity;
+            Charges = 1;
+            if (Charges < settings.Capacity) UntilCharge = settings.RechargeTicks;
+        }
+
+        internal void Grant()
+        {
+            if (Charges < Settings.Capacity) Charges++;
+            if (Charges == Settings.Capacity) UntilCharge = 0;
         }
 
         // Include this tick in the displayed duration. While active, freeze any
@@ -48,7 +55,7 @@ namespace Overlap.Simulation
             if (ActiveTicks > 0) return Settings.SpeedPercent;
             if (UntilCharge > 0 && --UntilCharge == 0)
             {
-                Charges++;
+                Grant();
                 if (Charges < Settings.Capacity) UntilCharge = Settings.RechargeTicks;
             }
             return 100;

@@ -9,19 +9,21 @@ namespace Overlap.Simulation
     // One scene run. Omit idle ticks but keep duration, including trailing silence.
     public sealed class Replay
     {
-        public const int Version = 4;
+        public const int Version = 5;
         public uint Seed { get; }
         public bool Tutorial { get; }
         public FocusSettings Focus { get; }
+        public StageSequence Sequence { get; }
         public int Ticks { get; private set; }
 
         private readonly List<(int tick, Buttons input)> inputs = new List<(int, Buttons)>();
 
-        internal Replay(uint seed, bool tutorial, FocusSettings focus)
+        internal Replay(uint seed, bool tutorial, FocusSettings focus, StageSequence sequence)
         {
             Seed = seed;
             Tutorial = tutorial;
             Focus = focus;
+            Sequence = sequence;
         }
 
         internal void Append(Buttons input)
@@ -36,6 +38,12 @@ namespace Overlap.Simulation
             int mode = Tutorial ? 1 : 0;
             text.Append(FormattableString.Invariant($"Overlap {Version} {Seed} {mode} {Ticks} "));
             text.Append(FormattableString.Invariant($"{Focus.Capacity} {Focus.DurationTicks} {Focus.SpeedPercent} {Focus.RechargeTicks}\n"));
+            if (!Tutorial)
+            {
+                text.Append(FormattableString.Invariant($"Stages {Sequence.Stages.Count} {(Sequence.FiniteTrial ? 1 : 0)} {(Sequence.SecondChanceEnabled ? 1 : 0)}\n"));
+                foreach (var stage in Sequence.Stages)
+                    text.Append(FormattableString.Invariant($"{stage.Pattern} {stage.MoveMilliseconds} {stage.SpawnTicks} {(stage.GrantFocus ? 1 : 0)} {(stage.GrantSecondChance ? 1 : 0)}\n"));
+            }
             foreach (var item in inputs)
                 text.Append(FormattableString.Invariant($"{item.tick} {(ushort)item.input}\n"));
             return text.ToString();
@@ -51,7 +59,9 @@ namespace Overlap.Simulation
 
             var focus = new FocusSettings(Positive(header[5]), Positive(header[6]), Positive(header[7], 99),
                 Positive(header[8]));
-            var result = new Replay(Number(header[2]), Number(header[3]) == 1, focus)
+            bool tutorial = Number(header[3]) == 1;
+            var result = new Replay(Number(header[2]), tutorial, focus,
+                tutorial ? StageSequence.Default : ReadStages(reader))
             {
                 Ticks = (int)Number(header[4])
             };
@@ -70,10 +80,28 @@ namespace Overlap.Simulation
             return result;
         }
 
+        private static StageSequence ReadStages(StringReader reader)
+        {
+            string[] header = (reader.ReadLine() ?? "").Split(' ');
+            if (header.Length != 4 || header[0] != "Stages") throw new FormatException("Expected stages.");
+            var stages = new Stage[Positive(header[1], StageSequence.MaxStages)];
+            for (int i = 0; i < stages.Length; i++)
+            {
+                string[] row = (reader.ReadLine() ?? "").Split(' ');
+                if (row.Length != 5) throw new FormatException("Expected a stage definition.");
+                stages[i] = new Stage(row[0], Positive(row[1]), Positive(row[2]), Flag(row[3]), Flag(row[4]));
+                if (!stages[i].Valid()) throw new FormatException("Invalid stage.");
+            }
+            return new StageSequence(stages, Flag(header[2]), Flag(header[3]));
+        }
+
+        private static bool Flag(string value) => value == "1" ? true :
+            value == "0" ? false : throw new FormatException("Expected 0 or 1.");
+
         private static int Positive(string value, int max = int.MaxValue)
         {
             uint number = Number(value);
-            if (number == 0 || number > max) throw new FormatException("Invalid Focus setting.");
+            if (number == 0 || number > max) throw new FormatException("Invalid positive setting.");
             return (int)number;
         }
 

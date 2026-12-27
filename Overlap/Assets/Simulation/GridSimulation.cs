@@ -16,7 +16,7 @@ namespace Overlap.Simulation
     public enum Change
     {
         Spawn, Move, Despawn, ShooterMove, Carry, Step, Blocked,
-        Reset, LevelStart, Death, TutorialComplete, Goal, KnotCollected
+        Reset, LevelStart, Death, TutorialComplete, Goal, KnotCollected, Rescued, TrialComplete
     }
 
     public readonly struct GridEvent
@@ -49,8 +49,8 @@ namespace Overlap.Simulation
         public const int ShooterPeriod = 2, CooldownTicks = 10;
         // Prototype budget per stage. Missed offers expire with the piece.
         public const int KnotBonusMs = 2000;
-        private const int KnotShot = 3, FallInterval = 20;
-        private const int PiecePeriod = 7;
+        public const int RescuePenaltyMs = 5000;
+        private const int KnotShot = 3;
         private const Buttons Fire = Buttons.FireLeft | Buttons.FireRight;
 
         private readonly List<Piece> pieces = new List<Piece>();
@@ -68,7 +68,10 @@ namespace Overlap.Simulation
         public int Tick => Recording.Ticks;
         public bool Tutorial => Recording.Tutorial;
         public int Streak { get; private set; }
-        public int Edge => Tutorial ? 2 : 3 + Streak;
+        private int Layout => Math.Min(Streak, Lanes.Length - 1);
+        public int Edge => Tutorial ? 2 : 3 + Layout;
+        public bool HasSecondChance { get; private set; }
+        private Stage Stage => Recording.Sequence.At(Streak);
         public Cell Runner { get; private set; }
         public Cell Shooter { get; private set; }
         public int SupportId { get; private set; }
@@ -81,10 +84,12 @@ namespace Overlap.Simulation
         // Valid until the next Step. Consume in order, even during frame catch-up.
         public IReadOnlyList<GridEvent> Events { get; }
 
-        public GridSimulation(uint seed, bool tutorial = false, FocusSettings focus = null)
+        public GridSimulation(uint seed, bool tutorial = false, FocusSettings focus = null,
+            StageSequence sequence = null)
         {
             Focus = new SharedFocus(focus ?? FocusSettings.Default);
-            Recording = new Replay(seed, tutorial, Focus.Settings);
+            Recording = new Replay(seed, tutorial, Focus.Settings,
+                tutorial ? StageSequence.Default : sequence ?? StageSequence.Default);
             Pieces = pieces.AsReadOnly();
             Events = events.AsReadOnly();
             random = seed;
@@ -139,12 +144,12 @@ namespace Overlap.Simulation
 
             UpdateShooter(input);
             long stageAge = boardTime - stageStart;
-            int interval = (Tutorial ? 35 : FallInterval) * 100;
+            int interval = (Tutorial ? 35 : Stage.SpawnTicks) * 100;
             if (stageAge % interval < advance)
             {
-                int[] lanes = Lanes[Math.Min(Streak, Lanes.Length - 1)];
+                int[] lanes = Lanes[Layout];
                 int x = lanes[Next(lanes.Length)];
-                Spawn(Tutorial ? Shape.Row : (Shape)Next(5), Tutorial ? 1 : Next(4),
+                Spawn(Tutorial ? Shape.Row : Stage.FallingShape(Next(Stage.Pattern.Length)), Tutorial ? 1 : Next(4),
                     new Cell(x, SpawnRow), new Cell(0, -1), !Tutorial && stageAge / interval == 1);
             }
             // A shot can deliver a knot to a rider, even on a tick they step away.
@@ -206,12 +211,14 @@ namespace Overlap.Simulation
 
         private void MovePieces(int advance)
         {
+            // One hundredth of a board tick equals one nominal millisecond.
+            int period = Tutorial ? 700 : Stage.MoveMilliseconds;
             for (int i = 0; i < pieces.Count; i++)
             {
                 Piece piece = pieces[i];
                 long clock = piece.Falling ? boardTime : boardTime - piece.BoardBirth;
                 // Crossed a period boundary, even when the speed does not divide 100.
-                if (clock % (PiecePeriod * 100) >= advance) continue;
+                if (clock % period >= advance) continue;
                 pieces[i] = piece = piece.Advance();
                 Emit(Change.Move, piece.Origin, piece.Id);
                 if (SupportId == piece.Id)
@@ -242,7 +249,7 @@ namespace Overlap.Simulation
                 lastFire = Tick;
                 bool right = (input & Buttons.FireRight) != 0;
                 // The jam shoots from x + 6 even on the narrower tutorial board.
-                var muzzle = Shooter + new Cell(right ? 0 : 6 + 2 * Streak, 0);
+                var muzzle = Shooter + new Cell(right ? 0 : Tutorial ? 6 : 2 * Edge, 0);
                 var velocity = new Cell(right ? 1 : -1, 0);
                 Spawn(Preview, 0, muzzle + velocity, velocity, PreviewHasKnot);
                 shotsFired++;
@@ -259,7 +266,7 @@ namespace Overlap.Simulation
 
         private bool ResolveBoundary()
         {
-            // Side exits are recoverable on both boards. Only Tutorial forgives a fall.
+            // Side exits never spend a rescue.
             if (Math.Abs(Runner.X) >= Edge || (Tutorial && Runner.Y <= DeathRow))
             {
                 Runner = new Cell(Edge, 0);
@@ -271,6 +278,14 @@ namespace Overlap.Simulation
 
             if (Runner.Y <= DeathRow)
             {
+                if (HasSecondChance)
+                {
+                    HasSecondChance = false;
+                    Runner = new Cell(Edge, 0);
+                    SupportId = 0;
+                    Emit(Change.Rescued, Runner);
+                    return true;
+                }
                 State = RoundState.Death;
                 ClearBoard();
                 Streak = 0;
@@ -289,7 +304,19 @@ namespace Overlap.Simulation
                 Emit(Change.TutorialComplete, Runner);
                 return true;
             }
+            var sequence = Recording.Sequence;
+            if (Streak < sequence.Stages.Count)
+            {
+                if (Stage.GrantFocus) Focus.Grant();
+                if (Stage.GrantSecondChance && sequence.SecondChanceEnabled) HasSecondChance = true;
+            }
             Streak++;
+            if (sequence.FiniteTrial && Streak == sequence.Stages.Count)
+            {
+                State = RoundState.Results;
+                Emit(Change.TrialComplete, Runner);
+                return true;
+            }
             PrepareRound();
             Emit(Change.LevelStart, Runner);
             return true;

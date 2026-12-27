@@ -13,7 +13,7 @@ public class MenuController : MonoBehaviour
    private TextMeshProUGUI knotLabel;
    private TextMeshProUGUI focusLabel;
    private bool knotPreview;
-   private float bonusUntil;
+   private float bonusUntil, rescueUntil;
    private long shownTenth = -1, shownBonus, shownPenalty;
 
    private void Awake()
@@ -56,7 +56,7 @@ public class MenuController : MonoBehaviour
       focusLabel = Instantiate(timer, transform);
       focusLabel.name = "SharedFocus";
       focusLabel.OnPreRenderText += SupplyLegacyFontScale;
-      focusLabel.rectTransform.anchorMin = new Vector2(0.735f, 0.34f);
+      focusLabel.rectTransform.anchorMin = new Vector2(0.735f, 0.29f);
       focusLabel.rectTransform.anchorMax = new Vector2(0.975f, 0.51f);
       focusLabel.rectTransform.offsetMin = focusLabel.rectTransform.offsetMax = Vector2.zero;
    }
@@ -119,14 +119,18 @@ public class MenuController : MonoBehaviour
    private static string Seconds(long ms) =>
       System.FormattableString.Invariant($"{ms / 1000.0:+0.###;-0.###;0}s");
 
-   public void ShowFocus(SharedFocus focus)
+   public void ShowRescue() => rescueUntil = Time.time + 2f;
+
+   public void ShowFocus(SharedFocus focus, bool hasSecondChance)
    {
       var settings = focus.Settings;
       bool active = focus.ActiveTicks > 0;
       string status = active
          ? $"<color=#96FFE0>Board {settings.SpeedPercent}%   {focus.ActiveTicks * GridSimulation.TickSeconds:0.0}s</color>"
          : focus.UntilCharge > 0 ? $"Next +1   {focus.UntilCharge * GridSimulation.TickSeconds:0.0}s" : "Ready";
-      focusLabel.text = $"FOCUS   {focus.Charges}/{settings.Capacity}\n{status}\n<size=75%>Q / R Shift / Pad South</size>";
+      string rescue = hasSecondChance ? "\nSecond Chance ready" :
+         Time.time < rescueUntil ? $"\nRescued   {Seconds(GridSimulation.RescuePenaltyMs)}" : "";
+      focusLabel.text = $"FOCUS   {focus.Charges}/{settings.Capacity}\n{status}\n<size=75%>Q / R Shift / Pad South</size>{rescue}";
    }
 
    public void ShowKnotPreview(bool available)
@@ -159,7 +163,7 @@ public class MenuController : MonoBehaviour
       timer.text = Breakdown(score);
    }
 
-   public void ShowResults(RunResult score)
+   public void ShowResults(RunResult score, bool cleared)
    {
       focusLabel.enabled = false;
       knotLabel.enabled = false;
@@ -180,7 +184,8 @@ public class MenuController : MonoBehaviour
       timer.alignment = TextAlignmentOptions.Center;
       timer.fontSizeMax = 48;
       string split = score.StagesCleared == 0 ? "--" : Clock(score.LastClearAdjustedMs);
-      timer.text = $"<size=125%>RUN RESULTS</size>\nStages cleared  {score.StagesCleared}\n\n" +
+      string title = cleared ? "TRIAL COMPLETE" : "RUN RESULTS";
+      timer.text = $"<size=125%>{title}</size>\nStages cleared  {score.StagesCleared}\n\n" +
                    $"{Breakdown(score)}\n<size=85%><color=#C7C4E1>Last clear (adjusted)  {split}</color></size>\n\n" +
                    "<color=#96FFE0>Space</color>  Retry      <color=#96FFE0>R</color>  Menu";
    }

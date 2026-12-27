@@ -22,7 +22,7 @@ public class GameManager : MonoBehaviour
     public Animator switchPlayers;
 
     private TetrisRoot board;
-    private int displayedLevel;
+    private int displayedLevel, displayedEdge = 3;
     private bool loading;
     private bool showingResults;
 
@@ -79,7 +79,8 @@ public class GameManager : MonoBehaviour
     {
         // Ignore duplicate or stale notifications, including after scene navigation.
         if (loading || level != Streak || level <= displayedLevel) return;
-        int expansion = level - displayedLevel;
+        int expansion = board.Game.Edge - displayedEdge;
+        displayedEdge = board.Game.Edge;
         displayedLevel = level;
         PlayersManager.Instance.SetRoles(board.Game.RolesSwapped);
         leftEdge.Translate(Vector3.left * expansion);
@@ -89,12 +90,13 @@ public class GameManager : MonoBehaviour
             switchPlayers.SetTrigger(board.Game.RolesSwapped ? "SwitchTime" : "SwitchPlaces");
     }
 
-    public void PlayerDied()
+    public void FinishRun()
     {
-        if (loading || showingResults || board.Game.State != RoundState.Death) return;
+        if (loading || showingResults || !board.Game.Finished) return;
+        bool cleared = board.Game.State == RoundState.Results;
         showingResults = true;
-        if (cameraShake && cameraShake.isActiveAndEnabled) cameraShake.SetTrigger("camerashake");
-        menu.ShowResults(board.Run.Result);
+        if (!cleared && cameraShake && cameraShake.isActiveAndEnabled) cameraShake.SetTrigger("camerashake");
+        menu.ShowResults(board.Run.Result, cleared);
     }
 
     public void RetryRun()

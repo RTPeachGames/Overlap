@@ -11,6 +11,11 @@ public class TetrisRoot : MonoBehaviour
     [SerializeField, Range(1, 99)] private int focusSpeedPercent = FocusSettings.Default.SpeedPercent;
     [SerializeField, Min(1)] private int focusRechargeTicks = FocusSettings.Default.RechargeTicks;
 
+    [Header("Game stages (experimental)")]
+    [SerializeField] private bool finiteTrial;
+    [SerializeField] private bool enableSecondChance;
+    [SerializeField] private Stage[] stages = StageSequence.InitialStages();
+
     private LocalControls controls;
     private FrogPlayer runner;
     private Player2 shooter;
@@ -35,7 +40,16 @@ public class TetrisRoot : MonoBehaviour
         spawner = GetComponentInChildren<BlockSpawner>();
         spawner.Initialize(GetComponentInChildren<ObjectPooling>(), shooter.ShotSprite);
         var focus = new FocusSettings(focusCapacity, focusDurationTicks, focusSpeedPercent, focusRechargeTicks);
-        game = new GridSimulation(unchecked((uint)Environment.TickCount), spawner.inTutorial, focus);
+        StageSequence sequence = StageSequence.Default;
+        if (!spawner.inTutorial)
+        {
+            try { sequence = new StageSequence(stages, finiteTrial, enableSecondChance); }
+            catch (ArgumentException error)
+            {
+                Debug.LogWarning($"{error.Message} Using default stages with Second Chance off.", this);
+            }
+        }
+        game = new GridSimulation(unchecked((uint)Environment.TickCount), spawner.inTutorial, focus, sequence);
         origin = new Vector3((runner.Spawn.x + shooter.Spawn.x) / 2, runner.Spawn.y, runner.Spawn.z);
         manager.menu.SetBlockImage((int)game.Preview);
         if (!game.Tutorial) knots = gameObject.AddComponent<TimeKnotView>();
@@ -85,6 +99,9 @@ public class TetrisRoot : MonoBehaviour
         {
             GridEvent change = game.Events[i];
             if (change.Kind == Change.Despawn) spawner.Release(change.PieceId);
+            else if (change.Kind == Change.Rescued &&
+                     Run.TryAdjust($"rescue:{change.Tick}", GridSimulation.RescuePenaltyMs))
+                GameManager.Instance.menu.ShowRescue();
             else if (change.Kind == Change.KnotCollected &&
                      Run.TryAdjust($"knot:{change.PieceId}", -GridSimulation.KnotBonusMs))
                 collected++;
@@ -123,8 +140,8 @@ public class TetrisRoot : MonoBehaviour
         if (game.Finished)
         {
             controls.Clear();
-            if (game.State == RoundState.Death) manager.PlayerDied();
-            else manager.EndTutorial();
+            if (game.Tutorial) manager.EndTutorial();
+            else manager.FinishRun();
         }
         else if (game.State == RoundState.Ready) manager.ShowLevel(game.Streak);
     }
@@ -134,7 +151,7 @@ public class TetrisRoot : MonoBehaviour
         runner.transform.position = origin + new Vector3(game.Runner.X, game.Runner.Y);
         shooter.transform.position = origin + new Vector3(game.Shooter.X, game.Shooter.Y);
         shooter.ShowCooldown(game.CooldownRemaining);
-        if (!game.Tutorial) GameManager.Instance.menu.ShowFocus(game.Focus);
+        if (!game.Tutorial) GameManager.Instance.menu.ShowFocus(game.Focus, game.HasSecondChance);
         spawner.Draw(game.Pieces, origin);
         if (knots) knots.Draw(game, origin, GameManager.Instance.menu);
     }

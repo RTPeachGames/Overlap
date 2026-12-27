@@ -108,9 +108,9 @@ public class SceneControlsTests : InputTestFixture
         var label = GameObject.Find("SharedFocus").GetComponent("TextMeshProUGUI");
         string Text() => (string)label.GetType().GetProperty("text").GetValue(label);
         var menu = GameObject.Find("Menu");
-        StringAssert.Contains("FOCUS   2/2", Text());
-        root.SendMessage("Advance", Buttons.Focus);
         StringAssert.Contains("FOCUS   1/2", Text());
+        root.SendMessage("Advance", Buttons.Focus);
+        StringAssert.Contains("FOCUS   0/2", Text());
         StringAssert.Contains("Board 50%", Text());
         Assert.AreEqual(1, Time.timeScale);
         double start = Time.unscaledTimeAsDouble;
@@ -130,6 +130,68 @@ public class SceneControlsTests : InputTestFixture
         Canvas.ForceUpdateCanvases();
         Assert.IsFalse((bool)label.GetType().GetProperty("isTextOverflowing").GetValue(label));
         TestContext.WriteLine(game.Recording.ToString());
+    }
+
+    [UnityTest]
+    public IEnumerator EarnedRescueShowsOnePenaltyAndKeepsTheSwappedRound()
+    {
+        yield return SceneManager.LoadSceneAsync("Game", LoadSceneMode.Additive);
+        scene = SceneManager.GetSceneByName("Game");
+        yield return null;
+        var root = GameObject.Find("TetrisRoot").GetComponent("TetrisRoot");
+        var run = (RunScore)root.GetType().GetProperty("Run").GetValue(root);
+        Assert.IsFalse(SceneRecording().Sequence.SecondChanceEnabled);
+        CollectionAssert.AreEqual(StageSequence.InitialStages(), SceneRecording().Sequence.Stages);
+        var stages = StageSequence.InitialStages();
+        stages[0].GrantSecondChance = true;
+        var game = new GridSimulation(0, sequence: new StageSequence(stages, secondChanceEnabled: true));
+        root.GetType().GetField("game", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(root, game);
+        var label = GameObject.Find("SharedFocus").GetComponent("TextMeshProUGUI");
+        string Text() => (string)label.GetType().GetProperty("text").GetValue(label);
+        for (int tick = 1; tick <= 125; tick++)
+            root.SendMessage("Advance", tick == 125 ? Buttons.Up : FirstStage(tick));
+        StringAssert.Contains("Second Chance ready", Text());
+        StringAssert.Contains("FOCUS   2/2", Text());
+
+        // Wait at the new edge and step onto a falling Row.
+        for (int i = 0; i < 600 && game.SupportAt(new Cell(3, 0)) == 0; i++)
+            root.SendMessage("Advance", Buttons.None);
+        root.SendMessage("Advance", Buttons.Left);
+        Assert.AreNotEqual(0, game.SupportId);
+        for (int i = 0; i < 40 && game.HasSecondChance; i++) root.SendMessage("Advance", Buttons.None);
+        Assert.AreEqual(Change.Rescued, game.Events.Last().Kind);
+        root.SendMessage("ApplyEvents");
+        Assert.IsTrue(game.RolesSwapped);
+        Assert.AreEqual(1, run.Result.StagesCleared);
+        Assert.AreEqual(5000, run.Result.PenaltyMs);
+        StringAssert.Contains("Rescued   +5s", Text());
+        var timer = GameObject.Find("RunTime").GetComponent("TextMeshProUGUI");
+        StringAssert.Contains("Penalty  +5s", (string)timer.GetType().GetProperty("text").GetValue(timer));
+        Canvas.ForceUpdateCanvases();
+        Assert.IsFalse((bool)label.GetType().GetProperty("isTextOverflowing").GetValue(label));
+        TestContext.WriteLine(game.Recording.ToString());
+    }
+
+    [UnityTest]
+    public IEnumerator OneStageTrialEndsInGameResultsWithoutSwappingAgain()
+    {
+        yield return SceneManager.LoadSceneAsync("Game", LoadSceneMode.Additive);
+        scene = SceneManager.GetSceneByName("Game");
+        yield return null;
+        var root = GameObject.Find("TetrisRoot").GetComponent("TetrisRoot");
+        var sequence = new StageSequence(new[] { StageSequence.InitialStages()[0] }, finiteTrial: true);
+        var game = new GridSimulation(0, sequence: sequence);
+        root.GetType().GetField("game", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(root, game);
+        for (int tick = 1; tick <= 125; tick++)
+            root.SendMessage("Advance", tick == 125 ? Buttons.Up : FirstStage(tick));
+        Assert.AreEqual(RoundState.Results, game.State);
+        var timer = GameObject.Find("RunTime").GetComponent("TextMeshProUGUI");
+        string text = (string)timer.GetType().GetProperty("text").GetValue(timer);
+        StringAssert.Contains("TRIAL COMPLETE", text);
+        StringAssert.Contains("Stages cleared  1", text);
+        StringAssert.Contains("Retry", text);
+        yield return null;
+        Assert.AreEqual(125, game.Tick);
     }
 
     [UnityTest]
