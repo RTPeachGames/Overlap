@@ -203,7 +203,7 @@ public sealed partial class ArcadeCanvas
             Label("-2 SEC",rx,y,21,White,true);
         }
         if (lesson) Lesson(g);
-        else Hud(g);
+        else Hud(g,left,shot);
     }
 
     private void Lesson(GridSimulation g)
@@ -234,7 +234,19 @@ public sealed partial class ArcadeCanvas
         if (click && mouse.x>width-205 && mouse.y<92) GameManager.Instance.TogglePause();
     }
 
-    private void Hud(GridSimulation g)
+    private void NextPiece(GridSimulation g,float x,float shot)
+    {
+        // Keep the silhouette stationary as the shooter aims. Only firing lights the rim.
+        if(shot>0) Glow(x,438,145,148,Alpha(Gold,.65f*shot));
+        Round(x-90,349,180,178,16,Ink);
+        Round(x-86,353,172,170,13,Color.Lerp(Gold,White,shot));
+        Round(x-83,356,166,164,10,Night);
+        Box(x-56,340,104,40,Gold,8);
+        Label("NEXT",x,358,27,Ink,true);
+        Cluster(g.Preview,x,450,36,true,g.PreviewHasKnot);
+    }
+
+    private void Hud(GridSimulation g,float left,float shot)
     {
         float offset=Mathf.Min(mid*.708f,595);
         float l=mid-offset,r=mid+offset;
@@ -248,14 +260,18 @@ public sealed partial class ArcadeCanvas
             Label($"BONUS   -{score.BonusMs/1000f:0.#}s      PENALTY   +{score.PenaltyMs/1000f:0.#}s",r,198,18,White);
 
         bool swapped=g.RolesSwapped;
-        Panel(l,Gold,swapped?"02    SHOOTER":"01    SHOOTER");
+        float preview=left-168;
+        NextPiece(g,preview,shot);
+        // Stack the controls below the preview on smaller screens and wider boards.
+        float beside=preview-90-148-14;
+        float shift=beside<158?274:0;
+        float shooter=Mathf.Min(l,shift>0?left-230:beside);
+        Panel(shooter,Gold,swapped?"02    SHOOTER":"01    SHOOTER",shift);
         Panel(r,Aqua,swapped?"01    RUNNER":"02    RUNNER");
-        Label(swapped?"ARROWS   /   PAD 2":"WASD   /   PAD 1",l,368,21,White);
+        Label(swapped?"ARROWS   /   PAD 2":"WASD   /   PAD 1",shooter,368+shift,21,White);
         Label(swapped?"WASD   /   PAD 1":"ARROWS   /   PAD 2",r,368,21,White);
-        Label(swapped?"Up / Down    Aim":"W / S    Aim",l,418,23,Lilac);
-        Label(swapped?"Left / Right    Fire":"A / D    Fire",l,454,23,Lilac);
-        Label("NEXT",l-92,533,20,Gold,true);
-        Cluster(g.Preview,l+35,539,26,true,g.PreviewHasKnot);
+        Label(swapped?"Up / Down    Aim":"W / S    Aim",shooter,418+shift,23,Lilac);
+        Label(swapped?"Left / Right    Fire":"A / D    Fire",shooter,454+shift,23,Lilac);
         Label("Step on blocks.",r,418,23,Lilac);
         Label("Ride them to the gate.",r,454,23,Lilac);
         ClockIcon(r-100,536,21);
@@ -271,13 +287,14 @@ public sealed partial class ArcadeCanvas
         Label("ESC    /    PAUSE",r,835,22,White,true);
         if(click && Mathf.Abs(mouse.x-r)<120 && Mathf.Abs(mouse.y-835)<30) GameManager.Instance.TogglePause();
 
+        float hintY=shift>0?810:690;
         if (g.Runner.Y<0)
         {
-            Label("CLIMB!",l,688,44,Gold,true);
+            Label("CLIMB!",l,hintY,44,Gold,true);
         }
         else if ((g.Streak==0 && g.Runner.Y<=6) || Time.time-blocked<1.3f || Time.time-reset<1)
         {
-            Label(Hint(g),l,690,23,White);
+            Label(Hint(g),l,hintY,23,White);
         }
         if(Time.time-swap<1.8f)
         {
@@ -299,13 +316,18 @@ public sealed partial class ArcadeCanvas
         return g.RolesSwapped?"Shooter    Fire with RIGHT":"Shooter    Fire with D";
     }
 
-    private void Panel(float x,Color c,string heading)
+    private void Panel(float x,Color c,string heading,float shift=0)
     {
-        Round(x-158,277,316,327,19,Alpha(Ink,.94f));
-        Box(x-143,273,274,58,c,12);
-        Label(heading,x+18,299,30,Ink,true);
-        if(c==Gold) Dot(x-106,301,12,Ink);
-        else Diamond(x-106,301,14,Ink);
-        Box(x-122,486,244,2,Night);
+        bool shooter=c==Gold;
+        float half=shooter?148:158;
+        Round(x-half,277+shift,half*2,shooter?213:327,19,Alpha(Ink,.94f));
+        Box(x-143,273+shift,274,58,c,12);
+        Label(heading,x+18,299+shift,30,Ink,true);
+        if(shooter) Dot(x-106,301+shift,12,Ink);
+        else
+        {
+            Diamond(x-106,301+shift,14,Ink);
+            Box(x-122,486+shift,244,2,Night);
+        }
     }
 }

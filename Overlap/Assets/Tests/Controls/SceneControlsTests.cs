@@ -59,6 +59,22 @@ public class SceneControlsTests : InputTestFixture
         }
     }
 
+    private static void AssertNextBesideBoard(GridSimulation game)
+    {
+        var labels = GameObject.Find("Arcade").GetComponentsInChildren<UnityEngine.UI.Text>()
+            .Where(text => text.enabled).ToArray();
+        var next = labels.Single(text => text.text == "NEXT");
+        var position = next.rectTransform.anchoredPosition;
+        // Canvas coordinates start at screen center. Leave room for the shooter
+        // and keep the preview within five tile widths of the left board edge.
+        float boardLeft = -(game.Edge - .5f) * 40;
+        Assert.That(boardLeft - position.x, Is.InRange(150f, 200f));
+        Assert.That(position.y, Is.InRange(50f, 125f));
+        Assert.GreaterOrEqual(next.fontSize, 24);
+        var aim = labels.Single(text => text.text.EndsWith("    Aim")).rectTransform.anchoredPosition;
+        Assert.IsTrue(position.x - aim.x > 240 || aim.y < -100, "Controls overlap the preview");
+    }
+
     [UnityTest]
     public IEnumerator ArcadeArrowsStepImmediatelyAndEscapeFreezesThePlayerAndAudio()
     {
@@ -72,6 +88,7 @@ public class SceneControlsTests : InputTestFixture
         var layer = GameObject.Find("Arcade");
         Assert.IsNotNull(layer);
         Assert.IsTrue(layer.GetComponent<Canvas>().isActiveAndEnabled);
+        AssertNextBesideBoard(game);
         void KeyEvent(params Key[] keys)
         {
             currentTime = Time.realtimeSinceStartupAsDouble;
@@ -90,6 +107,8 @@ public class SceneControlsTests : InputTestFixture
         Assert.IsTrue(AudioListener.pause);
         Assert.IsTrue(layer.GetComponentsInChildren<UnityEngine.UI.Text>()
             .Any(text => text.enabled && text.text == "PAUSED"));
+        Assert.IsFalse(layer.GetComponentsInChildren<UnityEngine.UI.Text>()
+            .Any(text => text.enabled && text.text == "NEXT"));
         int frozen = game.Tick;
         yield return new WaitForSecondsRealtime(.18f);
         Assert.AreEqual(frozen, game.Tick);
@@ -99,6 +118,7 @@ public class SceneControlsTests : InputTestFixture
         yield return new WaitForSecondsRealtime(.18f);
         Assert.IsFalse(AudioListener.pause);
         Assert.Greater(game.Tick, frozen);
+        AssertNextBesideBoard(game);
     }
 
     [UnityTest]
@@ -124,6 +144,8 @@ public class SceneControlsTests : InputTestFixture
             {
                 root.SendMessage("Advance", route[t]);
                 if (t != 79 || (stage != 2 && stage != 4)) continue;
+                yield return null;
+                AssertNextBesideBoard(game);
                 yield return CaptureBoard(stage == 2 ? "narrow" : "expanded");
                 if (stage == 4) break;
             }
