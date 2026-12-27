@@ -29,3 +29,16 @@ TetrisRoot.Awake starts scaled 0.7 s broadcasts of TetrisUpdate. PlayingBlock tr
 GraphicsSettings and quality index 2 point to Assets/Settings/UniversalRP-HighQuality.asset → ForwardRenderer.asset (4a8e21d5c33334b11b34a596161b9360). Orthographic sizes are 5 on opening/end and 10 on tutorial/game. Assets/Sprites holds player, tutorial, background, font, logo and square artwork. Assets/Animations controllers cover players, camera, gate, death warning, opening, end and swap. Also preserve Assets/Scripts/switchplaces2.anim. SimpleCameraController belongs to excluded SampleScene.
 
 Game has PauseImage, Score (TMP), switch and pause sources, looping game-music-7408 and a play-on-awake switch clip on the transition object. C# switch/pause Play calls are commented. DontDestroy.Awake persists audio objects. Assets/Scripts/music_undestroyed.asset checks Global_Sound and also routes Escape to Game. Shot_Noise_Interaction.asset listens for A/D, checks isPlaying and selects from Shot_Audio_List via Range(0,4) with five clips assigned. The aim indicator uses an embedded FixedUpdate graph. Actual mix, duplicate persistence and rotated role sound need listening tests.
+
+## Geometry cross-check after migration
+
+Measured in a disposable copy with Unity 6000.7.1f1 on 27 December EET. Reproduce in Edit Mode with EditorSceneManager.OpenScene, Physics2D.SyncTransforms, Camera.main, Collider2D.bounds and SerializedObject references for spawnPoint and rotationPoint. Units below rounded to 0.01. No scenes saved.
+
+| Scene | Camera XY | Runner spawn XY | Shooter spawn XY | Edge collider X intervals | Lower trigger top / upper trigger bottom Y |
+| --- | --- | --- | --- | --- | --- |
+| Game | −4.94, 0 | −2.50, −6.50 | −8.50, 4.50 | −8.64 to −8.33 and −2.78 to −2.34 | −10.02 / 9.63 |
+| Tutorial | −6.42, −4 | 0.51, −10.51 | −3.49, 0.49 | −3.63 to −3.32 and 0.23 to 0.67 | −14.02 / 5.70 |
+
+Both cameras show 20 vertical units. One cell at 960 × 540 is 27 px, at 1280 × 720 it is 36 px, at 1920 × 1080 it is 54 px. In Game the two start columns span six intervals, with five interior columns. Tutorial has four intervals. At launch use the actors' edge-child spawnPoint references. Game's saved actor positions (2.50, −5.50) and (−12.49, 4.50) differ from actual Play Mode starts. Actors snap in Start. The runner collider extends about 0.22 units above and below its center in Game. The row at y=9.5 can touch Win even though its center sits below the trigger. Keep that in mind when checking a grid implementation.
+
+All five shape references have four unit cells. Square rotates about (0.5, 0.5). Row_4, Plus, ZigZag and Hook rotate about (0, 0). Plus has offsets (−1, 0), (0, 0), (1, 0) and (0, −1). It is T-shaped. Preserve prefab offsets and camera-relative extents when checking spawn, overlap and carry.
