@@ -22,7 +22,8 @@ public class GameManager : MonoBehaviour
     public Animator switchPlayers;
 
     private TetrisRoot board;
-    private int displayedLevel, displayedEdge = 3;
+    private ArenaView arena;
+    private int displayedLevel, displayedEdge = GridSimulation.InitialEdge;
     private bool loading;
     private bool showingResults;
 
@@ -75,6 +76,16 @@ public class GameManager : MonoBehaviour
         menu.ShowPause(paused);
     }
 
+    public void InitializeArena()
+    {
+        var view = cameraShake ? cameraShake.GetComponent<Camera>() : Camera.main;
+        if (view && view.gameObject.scene == gameObject.scene)
+            arena = new ArenaView(view, leftEdge, rightEdge);
+    }
+
+    // Escape can pause after Unity has already sampled this frame's delta.
+    private void LateUpdate() => arena?.Frame(displayedEdge, Time.timeScale == 0 ? 0 : Time.deltaTime);
+
     public void ShowLevel(int level)
     {
         // Ignore duplicate or stale notifications, including after scene navigation.
@@ -85,6 +96,7 @@ public class GameManager : MonoBehaviour
         PlayersManager.Instance.SetRoles(board.Game.RolesSwapped);
         leftEdge.Translate(Vector3.left * expansion);
         rightEdge.Translate(Vector3.right * expansion);
+        if (expansion != 0) arena?.Frame(displayedEdge, 0);
         menu.UpdateMenu();
         if (switchPlayers && switchPlayers.isActiveAndEnabled)
             switchPlayers.SetTrigger(board.Game.RolesSwapped ? "SwitchTime" : "SwitchPlaces");

@@ -35,6 +35,8 @@ namespace Overlap.Simulation
             if (Charges < settings.Capacity) UntilCharge = settings.RechargeTicks;
         }
 
+        internal SharedFocus Snapshot() => (SharedFocus)MemberwiseClone();
+
         internal void Grant()
         {
             if (Charges < Settings.Capacity) Charges++;

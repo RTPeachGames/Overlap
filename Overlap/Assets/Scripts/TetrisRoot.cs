@@ -12,6 +12,8 @@ public class TetrisRoot : MonoBehaviour
     [SerializeField, Min(1)] private int focusRechargeTicks = FocusSettings.Default.RechargeTicks;
 
     [Header("Game stages (experimental)")]
+    [SerializeField, Range(2, StageSequence.MaxStages)]
+    private int expansionStage = StageSequence.DefaultExpansionStage;
     [SerializeField] private bool finiteTrial;
     [SerializeField] private bool enableSecondChance;
     [SerializeField] private Stage[] stages = StageSequence.InitialStages();
@@ -43,7 +45,7 @@ public class TetrisRoot : MonoBehaviour
         StageSequence sequence = StageSequence.Default;
         if (!spawner.inTutorial)
         {
-            try { sequence = new StageSequence(stages, finiteTrial, enableSecondChance); }
+            try { sequence = new StageSequence(stages, finiteTrial, enableSecondChance, expansionStage); }
             catch (ArgumentException error)
             {
                 Debug.LogWarning($"{error.Message} Using default stages with Second Chance off.", this);
@@ -52,7 +54,11 @@ public class TetrisRoot : MonoBehaviour
         game = new GridSimulation(unchecked((uint)Environment.TickCount), spawner.inTutorial, focus, sequence);
         origin = new Vector3((runner.Spawn.x + shooter.Spawn.x) / 2, runner.Spawn.y, runner.Spawn.z);
         manager.menu.SetBlockImage((int)game.Preview);
-        if (!game.Tutorial) knots = gameObject.AddComponent<TimeKnotView>();
+        if (!game.Tutorial)
+        {
+            knots = gameObject.AddComponent<TimeKnotView>();
+            manager.InitializeArena();
+        }
         Draw();
         if (!game.Tutorial)
         {

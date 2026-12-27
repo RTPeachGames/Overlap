@@ -11,30 +11,30 @@ public class GridTests
     private static readonly int[] GameRight =
     {
         69, 76, 89, 96, 106, 110, 112, 114, 115, 117,
-        206, 216, 220, 221, 237, 263, 277, 279, 284, 305, 307,
-        388, 398, 408, 418, 428, 441, 451, 456, 458, 459, 461, 463, 465, 466, 470,
-        579, 593, 599, 609, 615, 623, 625, 626, 628, 629, 637, 638, 641, 645, 646,
-        746, 761, 775, 785, 791, 801, 803, 805, 807, 808, 812, 813, 815, 817,
-        939, 945, 955, 965, 974, 977, 979, 980, 981, 983, 987,
-        1097, 1107, 1121, 1127, 1137, 1141, 1143, 1145, 1149, 1150, 1151, 1153, 1154, 1157, 1159, 1160, 1162
+        168, 178, 186, 196, 206, 216, 226, 236, 246, 258, 266,
+        324, 332, 344, 354, 364, 372, 384, 392, 402, 428, 434, 446, 454, 462,
+        506, 516, 528, 536, 546, 556, 566, 576, 586, 598, 606, 618, 626, 636,
+        682, 690, 700, 710, 720, 732, 740, 752, 762, 772, 802,
+        860, 868, 878, 888, 900, 910, 918, 930, 938, 948, 958,
+        1010, 1018, 1028, 1040, 1048, 1058, 1070, 1080, 1098, 1110, 1118, 1128, 1138, 1150
     };
     private static readonly int[] GameUp =
     {
         63, 66, 85, 86, 95, 109, 111, 113, 116, 118, 120, 121, 122, 123, 124, 125,
-        205, 218, 219, 222, 225, 232, 266, 272, 276, 278, 285, 287, 288, 294, 304, 306, 308,
-        387, 397, 407, 423, 424, 438, 448, 455, 457, 460, 462, 464, 467, 468, 469, 471,
-        574, 575, 589, 598, 614, 622, 624, 627, 630, 631, 636, 639, 642, 643, 644, 647, 648,
-        745, 756, 760, 771, 781, 796, 802, 804, 806, 809, 811, 816, 818, 819, 820, 821,
-        934, 935, 944, 954, 964, 975, 976, 978, 982, 984, 988, 989, 990, 991, 992, 993,
-        1096, 1106, 1117, 1126, 1136, 1140, 1144, 1146, 1147, 1148, 1152, 1156, 1158, 1161, 1166, 1167, 1168
+        158, 160, 162, 188, 198, 200, 208, 228, 230, 238, 248, 268, 270, 280, 288, 290, 292,
+        316, 334, 336, 338, 346, 356, 374, 394, 404, 406, 422, 424, 426, 442, 444, 464, 466,
+        498, 508, 510, 518, 538, 548, 550, 568, 578, 588, 590, 592, 608, 628, 638, 640,
+        672, 674, 692, 702, 712, 722, 724, 734, 742, 744, 754, 782, 794, 796, 798, 816, 818,
+        850, 852, 870, 880, 890, 892, 902, 920, 922, 940, 950, 952, 960, 962, 974, 976, 978,
+        1002, 1020, 1030, 1032, 1050, 1060, 1062, 1072, 1082, 1088, 1100, 1102, 1104, 1120, 1140, 1142, 1152
     };
-    private static readonly int[] GameLeft = { 35, 119, 164, 336, 515, 680, 869, 1031 };
+    private static readonly int[] GameLeft = { 35, 119, 156, 232, 314, 496, 670, 848, 1000 };
     private static readonly int[] TutorialRight = { 76, 92, 99, 109, 119, 129, 136, 156, 159 };
     private static readonly int[] TutorialUp =
         { 63, 66, 69, 72, 89, 106, 116, 126, 146, 147, 148, 149, 155, 157, 158, 161, 162, 163 };
 
     // Shooter starts the staircase again on the next even boundary after each goal.
-    private static readonly int[] Wins = { 125, 308, 471, 648, 821, 993, 1168 };
+    private static readonly int[] Wins = { 125, 292, 466, 640, 818, 978, 1152 };
 
     private static Buttons Route(int tick, bool tutorial)
     {
@@ -42,7 +42,7 @@ public class GridTests
         int age = tick - previous - previous % 2;
         Buttons input = age <= 22 ? ShooterDown : age % 10 == 4 ? ShooterUp : None;
         if (age >= 22 && age % 10 == 2) input |= FireLeft;
-        if (tick % 2 != 0) input = None;
+        if (age == 0 || tick % 2 != 0) input = None;
         if (tutorial ? tick == 49 || tick == 160 : GameLeft.Contains(tick))
             input |= Left;
         if ((tutorial ? TutorialRight : GameRight).Contains(tick)) input |= Right;
@@ -57,7 +57,7 @@ public class GridTests
         return game;
     }
 
-    [TestCase(false, 1168)]
+    [TestCase(false, 1152)]
     [TestCase(true, 163)]
     public void RecordedInputsReproduceEveryTickAndEvent(bool tutorial, int duration)
     {
@@ -120,7 +120,7 @@ public class GridTests
                 if (wins >= 5)
                     foreach (var piece in game.Pieces.Where(p => p.Falling && p.Born == tick))
                     {
-                        CollectionAssert.Contains(new[] { -4, -2, 0, 2, 4 }, piece.Origin.X);
+                        CollectionAssert.Contains(new[] { -3, -2, 0, 2, 3 }, piece.Origin.X);
                         lateSpawns++;
                     }
             }
@@ -145,7 +145,7 @@ public class GridTests
             int clears = Wins.Count(t => t <= tick);
             Assert.AreEqual(new[] { 1, 2, 2, 2, 3, 4, 4, 4 }[clears], game.Focus.Charges);
             Assert.AreEqual(clears >= 3, game.HasSecondChance);
-            Assert.AreEqual(Math.Min(7, 3 + clears), game.Edge);
+            Assert.AreEqual(clears >= 3 ? 6 : 3, game.Edge);
         }
         Assert.AreEqual(7, game.Streak);
         Assert.IsTrue(game.RolesSwapped);
@@ -178,7 +178,7 @@ public class GridTests
         Assert.IsEmpty(game.Events);
         Assert.AreEqual(Wins[4], game.Tick);
         Assert.AreEqual(5, run.Result.StagesCleared);
-        Assert.AreEqual(82100, run.Result.LastClearAdjustedMs);
+        Assert.AreEqual(81800, run.Result.LastClearAdjustedMs);
         Assert.AreEqual(run.Result.LastClearAdjustedMs, run.Result.ElapsedMs);
     }
 
@@ -188,7 +188,12 @@ public class GridTests
     {
         var sequence = new StageSequence(StageSequence.InitialStages(), secondChanceEnabled: enabled);
         var game = new GridSimulation(0, sequence: sequence);
-        for (int tick = 1; tick <= 645; tick++) game.Step(Route(tick, false));
+        for (int stage = 1; stage <= 4; stage++)
+            foreach (var input in game.StageRoute)
+            {
+                game.Step(input);
+                if (game.Tick == 624) break; // Seed zero rides a falling support on stage four.
+            }
         Assert.AreEqual(3, game.Streak);
         Assert.AreEqual(enabled, game.HasSecondChance);
         Assert.IsTrue(game.Pieces.Single(p => p.Id == game.SupportId).Falling);
@@ -291,15 +296,15 @@ public class GridTests
     }
 
     [Test]
-    public void WinClearsBoardAndWidensBothSides()
+    public void FirstWinClearsBoardWithoutWidening()
     {
         var game = PlayTo(124);
         game.Step(Up | ShooterUp | FireRight);
         Assert.AreEqual(1, game.Streak);
-        Assert.AreEqual(new Cell(4, 0), game.Runner);
+        Assert.AreEqual(new Cell(3, 0), game.Runner);
         Assert.AreEqual(0, game.SupportId);
         game.Step();
-        Assert.AreEqual(new Cell(-4, 11), game.Shooter);
+        Assert.AreEqual(new Cell(-3, 11), game.Shooter);
         Assert.IsEmpty(game.Pieces);
         for (int i = 127; i <= 145; i++) game.Step();
         Assert.AreEqual(145, game.Pieces.Single().Born);
@@ -575,26 +580,29 @@ public class GridTests
         game.Step(Left);
         game.Step();
         game.Step();
-        Assert.AreEqual("Overlap 5 4294967295 1 3 2 30 50 150\n1 1\n", game.Recording.ToString());
+        Assert.AreEqual("Overlap 6 4294967295 1 3 2 30 50 150\n1 1\n", game.Recording.ToString());
         CollectionAssert.AreEqual(new[] { Left, None, None }, Replay.Parse(game.Recording.ToString()).Inputs());
     }
 
     [TestCase("Overlap 1 0 0 2")]
     [TestCase("Overlap 2 0 0 2")]
     [TestCase("Overlap 3 0 0 2")]
+    [TestCase("Overlap 5 0 1 0 2 30 50 150")]
+    [TestCase("Overlap 6 0 0 0 2 30 50 150\nStages 1 0 0 1\nS 650 18 0 0")]
+    [TestCase("Overlap 6 0 0 0 2 30 50 150\nStages 1 0 0 33\nS 650 18 0 0")]
     [TestCase("Overlap 4 0 0 2 2 30 50 150")]
-    [TestCase("Overlap 5 0 0 0 2 30 50 150\nStages 0 0 0")]
-    [TestCase("Overlap 5 0 0 0 2 30 50 150\nStages 1 0 0\nX 600 18 0 0")]
-    [TestCase("Overlap 5 0 0 0 2 30 50 150\nStages 1 0 0\nS 0 18 0 0")]
-    [TestCase("Overlap 5 0 0 0 2 30 50 150\nStages 1 0 0\nS 600 0 0 0")]
-    [TestCase("Overlap 5 0 0 0 2 30 50 150\nStages 1 0 0\nS 600 18 0 2")]
-    [TestCase("Overlap 5 -1 1 2 2 30 50 150")]
-    [TestCase("Overlap 5 0 2 2 2 30 50 150")]
-    [TestCase("Overlap 5 0 1 2 2 30 50 150\n2 1\n2 4")]
-    [TestCase("Overlap 5 0 1 2 2 30 50 150\n3 1")]
-    [TestCase("Overlap 5 0 1 2 2 30 50 150\n1 512")]
-    [TestCase("Overlap 5 0 0 2 2 30 100 150")]
-    [TestCase("Overlap 5 0 0 2 2 30 50 0")]
+    [TestCase("Overlap 6 0 0 0 2 30 50 150\nStages 0 0 0 4")]
+    [TestCase("Overlap 6 0 0 0 2 30 50 150\nStages 1 0 0 4\nX 600 18 0 0")]
+    [TestCase("Overlap 6 0 0 0 2 30 50 150\nStages 1 0 0 4\nS 0 18 0 0")]
+    [TestCase("Overlap 6 0 0 0 2 30 50 150\nStages 1 0 0 4\nS 600 0 0 0")]
+    [TestCase("Overlap 6 0 0 0 2 30 50 150\nStages 1 0 0 4\nS 600 18 0 2")]
+    [TestCase("Overlap 6 -1 1 2 2 30 50 150")]
+    [TestCase("Overlap 6 0 2 2 2 30 50 150")]
+    [TestCase("Overlap 6 0 1 2 2 30 50 150\n2 1\n2 4")]
+    [TestCase("Overlap 6 0 1 2 2 30 50 150\n3 1")]
+    [TestCase("Overlap 6 0 1 2 2 30 50 150\n1 512")]
+    [TestCase("Overlap 6 0 0 2 2 30 100 150")]
+    [TestCase("Overlap 6 0 0 2 2 30 50 0")]
     public void InvalidReplaysFailBeforePlayback(string text)
     {
         Assert.Throws<FormatException>(() => Replay.Parse(text));

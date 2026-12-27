@@ -41,22 +41,28 @@ namespace Overlap.Simulation
     public sealed class StageSequence
     {
         public const int MaxStages = 32;
+        public const int DefaultExpansionStage = 4;
         public static Stage[] InitialStages() => new[]
         {
             new Stage("SRPZH", 700, 20, grantFocus: true),
             new Stage("SRPZH", 700, 20),
-            new Stage("SRPZHZ", 650, 19, grantSecondChance: true),
-            new Stage("SRPZHZH", 600, 18, grantFocus: true),
-            new Stage("PZHZH", 550, 17)
+            new Stage("SRPZHZ", 680, 19, grantSecondChance: true),
+            new Stage("SRPZHZH", 670, 18, grantFocus: true),
+            new Stage("PZHZH", 650, 17)
         };
 
         public static readonly StageSequence Default = new StageSequence(InitialStages());
         public IReadOnlyList<Stage> Stages { get; }
+        public int ExpansionStage { get; }
         public bool FiniteTrial { get; }
         public bool SecondChanceEnabled { get; }
 
-        public StageSequence(Stage[] stages, bool finiteTrial = false, bool secondChanceEnabled = false)
+        public StageSequence(Stage[] stages, bool finiteTrial = false, bool secondChanceEnabled = false,
+            int expansionStage = DefaultExpansionStage)
         {
+            if (expansionStage < 2 || expansionStage > MaxStages)
+                throw new ArgumentOutOfRangeException(nameof(expansionStage));
+            ExpansionStage = expansionStage;
             if (stages == null || stages.Length == 0 || stages.Length > MaxStages)
                 throw new ArgumentException($"Expected 1 to {MaxStages} stages.");
             for (int i = 0; i < stages.Length; i++)

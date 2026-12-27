@@ -36,20 +36,19 @@ namespace Overlap.Simulation
         }
     }
 
-    public sealed class GridSimulation
+    public sealed partial class GridSimulation
     {
-        // Relative to board centre X and runner spawn Y. Layout order follows BlockSpawner.
-        private static readonly int[][] Lanes =
-        {
-            new[] { 0 }, new[] { -1, 1 }, new[] { 0, 2, -2 },
-            new[] { -1, 1, 3, -3 }, new[] { 0, 2, -2, 4, -4 }
-        };
+        public const int InitialEdge = 3, ExpandedEdge = 6;
+        private static readonly int[] NarrowLanes = { 0 };
+        private static readonly int[] WideLanes = { 0, 2, -2 };
+        private static readonly int[] LateLanes = { 0, 2, -2, 3, -3 };
         public const int DeathRow = -4, GoalRow = 16, SpawnRow = 19;
         public const double TickSeconds = 0.1;
         public const int ShooterPeriod = 2, CooldownTicks = 10;
         // Prototype budget per stage. Missed offers expire with the piece.
         public const int KnotBonusMs = 2000;
         public const int RescuePenaltyMs = 5000;
+        private const int ShooterStartRow = 11;
         private const int KnotShot = 3;
         private const Buttons Fire = Buttons.FireLeft | Buttons.FireRight;
 
@@ -68,8 +67,9 @@ namespace Overlap.Simulation
         public int Tick => Recording.Ticks;
         public bool Tutorial => Recording.Tutorial;
         public int Streak { get; private set; }
-        private int Layout => Math.Min(Streak, Lanes.Length - 1);
-        public int Edge => Tutorial ? 2 : 3 + Layout;
+        public int Edge { get; private set; }
+        private int[] Lanes => Edge != ExpandedEdge ? NarrowLanes :
+            Streak < Recording.Sequence.ExpansionStage ? WideLanes : LateLanes;
         public bool HasSecondChance { get; private set; }
         private Stage Stage => Recording.Sequence.At(Streak);
         public Cell Runner { get; private set; }
@@ -111,11 +111,14 @@ namespace Overlap.Simulation
             levelStart = lastFire = Tick;
             stageStart = boardTime;
             shotsFired = 0;
+            Edge = Tutorial ? 2 : Streak + 1 >= Recording.Sequence.ExpansionStage ? ExpandedEdge : InitialEdge;
+            Repaired = false;
             Preview = (Shape)Next(5);
             Runner = new Cell(Edge, 0);
             SupportId = 0;
-            Shooter = new Cell(-Edge, 11);
+            Shooter = new Cell(-Edge, ShooterStartRow);
             State = RoundState.Ready;
+            if (!Tutorial) ValidateRoute();
         }
 
         public void SetPaused(bool paused)
@@ -147,10 +150,18 @@ namespace Overlap.Simulation
             int interval = (Tutorial ? 35 : Stage.SpawnTicks) * 100;
             if (stageAge % interval < advance)
             {
-                int[] lanes = Lanes[Layout];
+                int[] lanes = Lanes;
                 int x = lanes[Next(lanes.Length)];
-                Spawn(Tutorial ? Shape.Row : Stage.FallingShape(Next(Stage.Pattern.Length)), Tutorial ? 1 : Next(4),
-                    new Cell(x, SpawnRow), new Cell(0, -1), !Tutorial && stageAge / interval == 1);
+                Shape shape = Tutorial ? Shape.Row : Stage.FallingShape(Next(Stage.Pattern.Length));
+                int turns = Tutorial ? 1 : Next(4);
+                if (Repaired && Tick - levelStart <= RouteTicks)
+                {
+                    // Reserve the right three interior columns for the repair staircase.
+                    // Vertical Row and Plus, all others upright, fit in the two leftmost columns.
+                    turns = shape == Shape.Row || shape == Shape.Plus ? 1 : 0;
+                    x = -Edge + (shape == Shape.Square || shape == Shape.Row || shape == Shape.Plus ? 1 : 2);
+                }
+                Spawn(shape, turns, new Cell(x, SpawnRow), new Cell(0, -1), !Tutorial && stageAge / interval == 1);
             }
             // A shot can deliver a knot to a rider, even on a tick they step away.
             CollectKnots();
@@ -253,7 +264,8 @@ namespace Overlap.Simulation
                 var velocity = new Cell(right ? 1 : -1, 0);
                 Spawn(Preview, 0, muzzle + velocity, velocity, PreviewHasKnot);
                 shotsFired++;
-                Preview = (Shape)Next(5);
+                Shape next = (Shape)Next(5);
+                Preview = Repaired && shotsFired <= GoalRow ? Shape.Row : next;
             }
         }
 

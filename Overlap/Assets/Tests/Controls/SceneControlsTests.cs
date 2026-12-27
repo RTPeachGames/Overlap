@@ -154,7 +154,7 @@ public class SceneControlsTests : InputTestFixture
         StringAssert.Contains("FOCUS   2/2", Text());
 
         // Wait at the new edge and step onto a falling Row.
-        for (int i = 0; i < 600 && game.SupportAt(new Cell(3, 0)) == 0; i++)
+        for (int i = 0; i < 600 && game.SupportAt(new Cell(game.Edge - 1, 0)) == 0; i++)
             root.SendMessage("Advance", Buttons.None);
         root.SendMessage("Advance", Buttons.Left);
         Assert.AreNotEqual(0, game.SupportId);
@@ -286,7 +286,7 @@ public class SceneControlsTests : InputTestFixture
         Assert.AreEqual(1, game.Streak);
         var run = (RunScore)root.GetType().GetProperty("Run").GetValue(root);
         Assert.AreEqual(1, run.Result.StagesCleared);
-        Assert.AreEqual(start + 1, edge.position.x, 0.001f);
+        Assert.AreEqual(start, edge.position.x, 0.001f);
         Assert.AreEqual(initialShooter, runner.sprite);
         Assert.AreEqual(initialRunner, shooter.sprite);
         Assert.IsTrue(controls.Swapped);
@@ -310,6 +310,84 @@ public class SceneControlsTests : InputTestFixture
         Assert.AreEqual(1, ActiveViews());
         root.SendMessage("EndRun");
         Assert.Zero(ActiveViews());
+    }
+
+    [UnityTest]
+    public IEnumerator ArenaFramesShooterExtremesAndGoalAcrossOneExpansion()
+    {
+        yield return SceneManager.LoadSceneAsync("Game", LoadSceneMode.Additive);
+        scene = SceneManager.GetSceneByName("Game");
+        yield return null;
+        var root = (MonoBehaviour)GameObject.Find("TetrisRoot").GetComponent("TetrisRoot");
+        root.enabled = false; // Advance only recorded inputs while the camera runs normally.
+        var game = new GridSimulation(0);
+        root.GetType().GetField("game", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(root, game);
+        var origin = (Vector3)root.GetType().GetField("origin", BindingFlags.Instance | BindingFlags.NonPublic)
+            .GetValue(root);
+        var camera = GameObject.Find("Main Camera").GetComponent<Camera>();
+        var decorations = new[] { "BlockDisplay", "Logo", "esc button", "restart ui" }
+            .SelectMany(name => GameObject.Find(name).GetComponentsInChildren<SpriteRenderer>()).ToArray();
+        Assert.IsFalse(GameObject.Find("Block Spawner").GetComponentsInChildren<SpriteRenderer>()
+            .Any(marker => marker.enabled));
+        var right = GameObject.Find("RightEdge").transform;
+        var left = GameObject.Find("LeftEdge").transform;
+        float startRight = right.position.x, startLeft = left.position.x;
+
+        void Inside(Vector3 point)
+        {
+            Vector3 p = camera.WorldToViewportPoint(point);
+            Assert.That(p.x, Is.InRange(0f, 1f), point.ToString());
+            Assert.That(p.y, Is.InRange(0f, 1f), point.ToString());
+        }
+
+        void CheckFrame()
+        {
+            Inside(origin + new Vector3(-game.Edge - 1.5f, GridSimulation.DeathRow + 0.25f));
+            Inside(origin + new Vector3(-game.Edge - 1.5f, GridSimulation.GoalRow + 0.75f));
+            Inside(origin + new Vector3(game.Edge + 0.5f, GridSimulation.GoalRow + 0.5f));
+            foreach (var sprite in decorations)
+            {
+                if (!sprite.gameObject.activeInHierarchy) continue;
+                Inside(sprite.bounds.min);
+                Inside(sprite.bounds.max);
+            }
+        }
+
+        camera.aspect = 4f / 3;
+        yield return null;
+        float initial = camera.orthographicSize;
+        CheckFrame();
+        for (int clear = 1; clear <= 5; clear++)
+        {
+            foreach (Buttons input in game.StageRoute) root.SendMessage("Advance", input);
+            Assert.AreEqual(clear, game.Streak);
+            float offset = clear < 3 ? 0 : 3;
+            Assert.AreEqual(startRight + offset, right.position.x, 0.001f);
+            Assert.AreEqual(startLeft - offset, left.position.x, 0.001f);
+            Assert.AreEqual(clear % 2 == 1, game.RolesSwapped);
+            CheckFrame();
+            if (clear < 3) Assert.AreEqual(initial, camera.orthographicSize);
+            if (clear != 3) continue;
+            var menu = GameObject.Find("Menu");
+            menu.SendMessage("Pause");
+            float paused = camera.orthographicSize;
+            yield return new WaitForSecondsRealtime(0.1f);
+            Assert.AreEqual(paused, camera.orthographicSize);
+            menu.SendMessage("Pause");
+            float until = Time.time + 0.55f;
+            while (Time.time < until)
+            {
+                float before = camera.orthographicSize;
+                yield return null;
+                Assert.GreaterOrEqual(camera.orthographicSize, before);
+                CheckFrame();
+            }
+            Assert.Greater(camera.orthographicSize, initial);
+        }
+        camera.aspect = 16f / 9;
+        yield return null;
+        CheckFrame();
+        Assert.AreEqual(12.5f, camera.orthographicSize, 0.001f);
     }
 
     [UnityTest]

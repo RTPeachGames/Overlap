@@ -22,6 +22,9 @@ public class BlockSpawner : MonoBehaviour
     {
         this.pool = pool;
         this.shotSprite = shotSprite;
+        // The zoom exposes the jam's unused spawn markers above the goal.
+        if (!inTutorial)
+            foreach (var marker in GetComponentsInChildren<SpriteRenderer>()) marker.enabled = false;
         pool.Initialize();
     }
 

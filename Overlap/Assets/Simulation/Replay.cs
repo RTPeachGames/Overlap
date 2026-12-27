@@ -9,7 +9,7 @@ namespace Overlap.Simulation
     // One scene run. Omit idle ticks but keep duration, including trailing silence.
     public sealed class Replay
     {
-        public const int Version = 5;
+        public const int Version = 6;
         public uint Seed { get; }
         public bool Tutorial { get; }
         public FocusSettings Focus { get; }
@@ -40,7 +40,7 @@ namespace Overlap.Simulation
             text.Append(FormattableString.Invariant($"{Focus.Capacity} {Focus.DurationTicks} {Focus.SpeedPercent} {Focus.RechargeTicks}\n"));
             if (!Tutorial)
             {
-                text.Append(FormattableString.Invariant($"Stages {Sequence.Stages.Count} {(Sequence.FiniteTrial ? 1 : 0)} {(Sequence.SecondChanceEnabled ? 1 : 0)}\n"));
+                text.Append(FormattableString.Invariant($"Stages {Sequence.Stages.Count} {(Sequence.FiniteTrial ? 1 : 0)} {(Sequence.SecondChanceEnabled ? 1 : 0)} {Sequence.ExpansionStage}\n"));
                 foreach (var stage in Sequence.Stages)
                     text.Append(FormattableString.Invariant($"{stage.Pattern} {stage.MoveMilliseconds} {stage.SpawnTicks} {(stage.GrantFocus ? 1 : 0)} {(stage.GrantSecondChance ? 1 : 0)}\n"));
             }
@@ -83,7 +83,7 @@ namespace Overlap.Simulation
         private static StageSequence ReadStages(StringReader reader)
         {
             string[] header = (reader.ReadLine() ?? "").Split(' ');
-            if (header.Length != 4 || header[0] != "Stages") throw new FormatException("Expected stages.");
+            if (header.Length != 5 || header[0] != "Stages") throw new FormatException("Expected stages.");
             var stages = new Stage[Positive(header[1], StageSequence.MaxStages)];
             for (int i = 0; i < stages.Length; i++)
             {
@@ -92,7 +92,9 @@ namespace Overlap.Simulation
                 stages[i] = new Stage(row[0], Positive(row[1]), Positive(row[2]), Flag(row[3]), Flag(row[4]));
                 if (!stages[i].Valid()) throw new FormatException("Invalid stage.");
             }
-            return new StageSequence(stages, Flag(header[2]), Flag(header[3]));
+            int expansion = Positive(header[4], StageSequence.MaxStages);
+            if (expansion < 2) throw new FormatException("Expansion must follow the first stage.");
+            return new StageSequence(stages, Flag(header[2]), Flag(header[3]), expansion);
         }
 
         private static bool Flag(string value) => value == "1" ? true :
