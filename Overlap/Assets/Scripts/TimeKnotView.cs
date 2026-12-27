@@ -62,7 +62,9 @@ public sealed class TimeKnotView : MonoBehaviour
     {
         if (icon) Destroy(icon.texture);
         Destroy(icon);
+#if !UNITY_WEBGL || UNITY_EDITOR
         if (chime) Destroy(chime.clip);
+#endif
     }
 
     // Two tilted loops alternate over and under. A plum outline separates the
@@ -93,8 +95,11 @@ public sealed class TimeKnotView : MonoBehaviour
             0, SpriteMeshType.FullRect);
     }
 
-    private static AudioClip CreateChime()
+    public static AudioClip CreateChime()
     {
+#if UNITY_WEBGL && !UNITY_EDITOR
+        return ArcadeSound.WebClip("Time Knot");
+#else
         const int rate = 44100;
         float[] samples = new float[rate / 3];
         for (int i = 0; i < samples.Length; i++)
@@ -109,5 +114,6 @@ public sealed class TimeKnotView : MonoBehaviour
         var clip = AudioClip.Create("Time Knot", samples.Length, 1, rate, false);
         clip.SetData(samples, 0);
         return clip;
+#endif
     }
 }

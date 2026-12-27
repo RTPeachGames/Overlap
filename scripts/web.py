@@ -44,9 +44,13 @@ def check_player(root):
 def build(editor):
     out, project = smoke.copy_project("web-")
     player, log = out / "Web", out / "build.log"
-    # The built-in build uses the copied project's enabled scenes in build order.
+    # This Editor rejects -build without an active build profile. Keep the
+    # entry point in the temporary copy so no profile or .meta changes leak.
+    driver = project / "Assets/Editor/OverlapWebBuild.cs"
+    driver.parent.mkdir(exist_ok=True)
+    shutil.copyfile(Path(__file__).with_name("OverlapWebBuild.cs.txt"), driver)
     result = subprocess.run([editor, "-batchmode", "-quit", "-projectPath", project,
-                             "-buildTarget", "WebGL", "-build", player, "-logFile", log])
+                             "-buildTarget", "WebGL", "-executeMethod", "OverlapWebBuild.Build", "-logFile", log])
     if result.returncode:
         raise SystemExit(f"Unity Web build exited {result.returncode}. Inspect {log} for "
                          "license, package, compiler or build errors.")

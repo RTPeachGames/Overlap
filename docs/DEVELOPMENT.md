@@ -47,7 +47,9 @@ python3 scripts/web.py build
 
 Run the exact `python3 scripts/web.py serve Temp/web-…/Web` command printed on success. Open its **http://127.0.0.1** URL in a desktop browser. The port is chosen automatically or you can append `--port 8080`. Keep the terminal open and stop with Ctrl-C. Opening the HTML directly skips the HTTP headers.
 
-Each build copies only Assets, Packages and ProjectSettings into a new ignored `Temp/web-*/Overlap`. Unity's `-buildTarget WebGL -build` uses the enabled scenes in order (Opening Screen → Tutorial → Game → End screen). The Mac project's target and packages stay in place. Check the adjacent `build.log` for import, licensing, compiler and build errors. Keep the whole run directory local through review.
+Each build copies only Assets, Packages and ProjectSettings into a new ignored `Temp/web-*/Overlap`. The script adds `scripts/OverlapWebBuild.cs.txt` as an Editor entry point only in that copy. Unity 6000.7.1f1 rejected `-build` without an active build profile in the clean-copy test. Instead the script uses `-buildTarget WebGL -executeMethod OverlapWebBuild.Build` to build the enabled scenes in order (Opening Screen → Tutorial → Game → End screen). The Mac project's target and packages stay in place. Check the adjacent `build.log` for import, licensing, compiler and build errors. Keep the whole run directory local through review.
+
+Use this script for the browser player. It bakes the desktop score and cues into nine imported audio assets under `Assets/Resources/WebMix` in the disposable project. A direct Web build from the working project omits them. This avoids relying on runtime sample writes in WebGL. The build enables preloading and checks all nine clips before packaging. The web output uses the project's Gzip compression with no decompression fallback.
 
 **Lead playtest**
 

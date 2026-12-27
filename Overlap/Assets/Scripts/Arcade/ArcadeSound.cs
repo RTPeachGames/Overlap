@@ -3,7 +3,7 @@ using System.Collections;
 using UnityEngine;
 using Overlap.Simulation;
 
-// Render a 16-bar loop in short slices, including on single-threaded Web.
+// Render a 16-bar loop in short slices on desktop. Web imports the same score at build time.
 // The iterator survives scene transitions. Notes are in semitones from A4.
 public sealed class ArcadeSound : MonoBehaviour
 {
@@ -15,15 +15,34 @@ public sealed class ArcadeSound : MonoBehaviour
     public static bool MusicOn { get; private set; } = true;
     public static bool EffectsOn { get; private set; } = true;
 
+#if UNITY_WEBGL && !UNITY_EDITOR
+    public static AudioClip WebClip(string id)
+    {
+        var clip = Resources.Load<AudioClip>("WebMix/"+id);
+        if (!clip) Debug.LogError($"Missing WebMix/{id}. Build via scripts/web.py.");
+        else if (clip.loadState == AudioDataLoadState.Unloaded) clip.LoadAudioData();
+        return clip;
+    }
+#endif
+
     private void Awake()
     {
+#if UNITY_WEBGL && !UNITY_EDITOR
+        loop = WebClip("Afterglow");
+#else
         if (!loop && song == null) song = Compose();
+#endif
         music = gameObject.AddComponent<AudioSource>();
         music.loop = true;
         music.volume = .54f;
         music.mute = !MusicOn;
         fx = gameObject.AddComponent<AudioSource>();
         fx.volume = .55f;
+        PrepareCues();
+    }
+
+    private void PrepareCues()
+    {
         hop = Cue("Hop", .11f, 450, 830);
         bump = Cue("Rim", .085f, 165, 79);
         shot = Cue("Launch", .28f, 630, 67, .22f);
@@ -33,9 +52,33 @@ public sealed class ArcadeSound : MonoBehaviour
         loss = Cue("Fall", .64f, 310, 64);
     }
 
+#if UNITY_EDITOR
+    // Reuse the desktop score and effects when preparing a browser player.
+    public static AudioClip[] RenderForWeb()
+    {
+        var obj = new GameObject("Web mix");
+        try
+        {
+            obj.SetActive(false);
+            var synth = obj.AddComponent<ArcadeSound>();
+            synth.PrepareCues();
+            var composer = Compose();
+            while (composer.MoveNext()) { }
+            var clips = new[] { loop, synth.hop, synth.bump, synth.shot, synth.aim,
+                synth.focus, synth.win, synth.loss, TimeKnotView.CreateChime() };
+            loop = null;
+            return clips;
+        }
+        finally { DestroyImmediate(obj); }
+    }
+#endif
+
     private void Update()
     {
         if (music.clip) return;
+#if UNITY_WEBGL && !UNITY_EDITOR
+        if (!loop || loop.loadState != AudioDataLoadState.Loaded) return;
+#else
         if (!loop)
         {
             double deadline = Time.realtimeSinceStartupAsDouble+.002;
@@ -46,8 +89,12 @@ public sealed class ArcadeSound : MonoBehaviour
             while (Time.realtimeSinceStartupAsDouble < deadline);
             if (!loop) return;
         }
+#endif
         music.clip = loop;
         music.Play();
+#if UNITY_WEBGL && !UNITY_EDITOR
+        Debug.Log($"Overlap Web music {loop.loadState} {loop.samples} samples, playing {music.isPlaying}");
+#endif
     }
 
     public void ToggleMusic() { MusicOn = !MusicOn; music.mute = !MusicOn; }
@@ -74,11 +121,14 @@ public sealed class ArcadeSound : MonoBehaviour
         }
     }
 
+#if !UNITY_WEBGL || UNITY_EDITOR
     private void OnDestroy()
     {
         Destroy(hop); Destroy(bump); Destroy(shot); Destroy(aim);
         Destroy(focus); Destroy(win); Destroy(loss);
     }
+
+#endif
 
     private static AudioClip Clip(string name,float[] pcm,int channels)
     {
@@ -89,6 +139,9 @@ public sealed class ArcadeSound : MonoBehaviour
 
     private static AudioClip Cue(string name,float length,float from,float to,float noise=0,bool chord=false)
     {
+#if UNITY_WEBGL && !UNITY_EDITOR
+        return WebClip(name);
+#else
         var samples = new float[(int)(Rate*length)];
         double phase=0;
         var random = new System.Random(5);
@@ -101,6 +154,7 @@ public sealed class ArcadeSound : MonoBehaviour
             samples[i]=(float)(.45*tone*Math.Min(1,i/96.0)*(1-t)*(1-t));
         }
         return Clip(name,samples,1);
+#endif
     }
 
     private static IEnumerator Compose()

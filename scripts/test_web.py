@@ -47,7 +47,12 @@ class WebTests(unittest.TestCase):
 
         def run(args):
             copy = args[args.index("-projectPath") + 1]
-            player = args[args.index("-build") + 1]
+            player = copy.parent / "Web"
+            self.assertEqual(args[args.index("-executeMethod") + 1], "OverlapWebBuild.Build")
+            self.assertNotIn("-build", args)
+            driver = Path("Assets/Editor/OverlapWebBuild.cs")
+            self.assertIn("BuildPipeline.BuildPlayer", (copy / driver).read_text())
+            self.assertFalse((self.project / driver).exists())
             self.assertEqual(args[args.index("-buildTarget") + 1], "WebGL")
             self.assertEqual(args[args.index("-logFile") + 1], copy.parent / "build.log")
             self.assertEqual(player, copy.parent / "Web")
