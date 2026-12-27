@@ -1,33 +1,18 @@
 using System.Collections;
 using System.Collections.Generic;
+using Overlap.Simulation;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
 public class GameManager : MonoBehaviour
 {
     public static GameManager Instance;
+    public int Score { get; set; }
+    public int Streak => board.Game?.Streak ?? 0;
 
-    // GAME STATE
-    private int score;
-    private int streak;
-    public int Score
-    {
-        get => score;
-        set => score = value;
-    }
-
-    public int Streak => streak;
-
-
-    // References
-    // plyaer 1
-    // player 2
     public MenuController menu;
     public Transform leftEdge;
     public Transform rightEdge;
-
-
-    // Resources
     public AudioSource switchSound;
     public AudioSource pauseSound;
     public AudioSource gameSound;
@@ -37,19 +22,35 @@ public class GameManager : MonoBehaviour
     public Animator cameraShake;
     public Animator switchPlayers;
 
+    private TetrisRoot board;
+    private int displayedLevel;
+    private bool loading;
+    private Coroutine deathReload;
+
     private void Awake()
     {
-        if (GameManager.Instance != null)
+        if (Instance != null)
         {
             Destroy(gameObject);
             return;
         }
 
         Instance = this;
+        board = GetComponentInChildren<TetrisRoot>();
+        Time.timeScale = 1;
+    }
+
+    private void OnDestroy()
+    {
+        if (Instance != this) return;
+        // Also covers the Tutorial skip graph, which loads Game directly.
+        Time.timeScale = 1;
+        Instance = null;
     }
 
     private void Start()
     {
+        menu.ShowPause(false);
         menu.UpdateMenu();
         AudioSources = new Dictionary<string, AudioSource>
         {
@@ -61,45 +62,59 @@ public class GameManager : MonoBehaviour
 
     private void Update()
     {
-        if (Input.GetKeyDown(KeyCode.R))
-        {
-            // AudioSources["pause"].Play();
-            menu.RestartGame();
-        }
+        if (Input.GetKeyDown(KeyCode.R)) RestartGame();
+        else if (Input.GetKeyDown(KeyCode.Escape)) TogglePause();
+    }
 
-        if (Input.GetKeyDown(KeyCode.Escape))
-        {
-            menu.Pause();
-        }
+    public void TogglePause()
+    {
+        if (loading || board.Game == null || board.Game.Finished) return;
+        bool paused = board.Game.State != RoundState.Paused;
+        board.SetPaused(paused);
+        Time.timeScale = paused ? 0 : 1;
+        menu.ShowPause(paused);
     }
 
     public void ShowLevel(int level)
     {
-        leftEdge.Translate(Vector3.left);
-        rightEdge.Translate(Vector3.right);
-        streak = level;
+        // Ignore duplicate or stale notifications, including after scene navigation.
+        if (loading || level != Streak || level <= displayedLevel) return;
+        int expansion = level - displayedLevel;
+        displayedLevel = level;
+        PlayersManager.Instance.SetRoles(board.Game.RolesSwapped);
+        leftEdge.Translate(Vector3.left * expansion);
+        rightEdge.Translate(Vector3.right * expansion);
         menu.UpdateMenu();
-        switchPlayers.SetTrigger(level % 2 == 1 ? "SwitchTime" : "SwitchPlaces");
-        PlayersManager.Instance.OnLevelStart();
+        if (switchPlayers && switchPlayers.isActiveAndEnabled)
+            switchPlayers.SetTrigger(board.Game.RolesSwapped ? "SwitchTime" : "SwitchPlaces");
     }
 
     public void PlayerDied()
     {
-        streak = 0;
+        if (loading || deathReload != null || board.Game.State != RoundState.Death) return;
         menu.UpdateMenu();
-        StartCoroutine(LoadLevel());
+        deathReload = StartCoroutine(ReloadAfterDeath());
     }
 
-    private IEnumerator LoadLevel()
+    private IEnumerator ReloadAfterDeath()
     {
-        cameraShake.SetTrigger("camerashake");
-        yield return new WaitForSeconds(0.1f);
-
-        SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+        if (cameraShake && cameraShake.isActiveAndEnabled) cameraShake.SetTrigger("camerashake");
+        yield return new WaitForSecondsRealtime(0.1f);
+        deathReload = null;
+        LoadScene(gameObject.scene.buildIndex);
     }
 
-    public void EndTutorial()
+    public void RestartGame() => LoadScene(0);
+    public void EndTutorial() => LoadScene(2);
+
+    private void LoadScene(int index)
     {
-        SceneManager.LoadScene(2);
+        if (loading) return;
+        loading = true;
+        if (deathReload != null) StopCoroutine(deathReload);
+        board.EndRun();
+        Time.timeScale = 1;
+        menu.ShowPause(false);
+        SceneManager.LoadScene(index);
     }
 }

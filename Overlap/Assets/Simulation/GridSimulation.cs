@@ -10,21 +10,25 @@ namespace Overlap.Simulation
         ShooterUp = 16, ShooterDown = 32, FireRight = 64, FireLeft = 128
     }
 
+    public enum RoundState { Ready, Active, Success, Transition, Paused, Death, Results }
+
     public enum Change
     {
         Spawn, Move, Despawn, ShooterMove, Carry, Step, Blocked,
-        Reset, LevelStart, Death, TutorialComplete
+        Reset, LevelStart, Death, TutorialComplete, Goal
     }
 
     public readonly struct GridEvent
     {
         public readonly int Tick, PieceId;
         public readonly Change Kind;
+        public readonly RoundState State;
         public readonly Cell Position;
 
-        internal GridEvent(int tick, Change kind, Cell position, int pieceId)
+        internal GridEvent(int tick, RoundState state, Change kind, Cell position, int pieceId)
         {
             Tick = tick;
+            State = state;
             Kind = kind;
             Position = position;
             PieceId = pieceId;
@@ -62,7 +66,9 @@ namespace Overlap.Simulation
         public Cell Shooter { get; private set; }
         public int SupportId { get; private set; }
         public Shape Preview { get; private set; }
-        public bool Finished { get; private set; }
+        public RoundState State { get; private set; } = RoundState.Ready;
+        public bool RolesSwapped => Streak % 2 != 0;
+        public bool Finished => State == RoundState.Death || State == RoundState.Results;
         public IReadOnlyList<Piece> Pieces { get; }
         // Valid until the next Step. Consume in order, even during frame catch-up.
         public IReadOnlyList<GridEvent> Events { get; }
@@ -73,8 +79,7 @@ namespace Overlap.Simulation
             Pieces = pieces.AsReadOnly();
             Events = events.AsReadOnly();
             random = seed;
-            Preview = (Shape)Next(5);
-            ResetActors();
+            PrepareRound();
         }
 
         private int Next(int count)
@@ -85,19 +90,31 @@ namespace Overlap.Simulation
         }
 
         private void Emit(Change kind, Cell position, int id = 0) =>
-            events.Add(new GridEvent(Tick, kind, position, id));
+            events.Add(new GridEvent(Tick, State, kind, position, id));
 
-        private void ResetActors()
+        private void PrepareRound()
         {
+            levelStart = lastFire = Tick;
+            Preview = (Shape)Next(5);
             Runner = new Cell(Edge, 0);
             SupportId = 0;
             Shooter = new Cell(-Edge, 11);
+            State = RoundState.Ready;
+        }
+
+        public void SetPaused(bool paused)
+        {
+            if (paused && (State == RoundState.Ready || State == RoundState.Active))
+                State = RoundState.Paused;
+            else if (!paused && State == RoundState.Paused)
+                State = Tick == levelStart ? RoundState.Ready : RoundState.Active;
         }
 
         public void Step(Buttons input = Buttons.None)
         {
             events.Clear();
-            if (Finished) return;
+            if (State == RoundState.Ready) State = RoundState.Active;
+            if (State != RoundState.Active) return;
             Recording.Append(input);
             MovePieces();
             if (SupportId != 0 && ResolveBoundary())
@@ -210,6 +227,7 @@ namespace Overlap.Simulation
 
         private bool ResolveBoundary()
         {
+            // Side exits are recoverable on both boards. Only Tutorial forgives a fall.
             if (Math.Abs(Runner.X) >= Edge || (Tutorial && Runner.Y <= DeathRow))
             {
                 Runner = new Cell(Edge, 0);
@@ -219,23 +237,47 @@ namespace Overlap.Simulation
             }
             if (Runner.Y > DeathRow && Runner.Y < GoalRow) return false;
 
+            if (Runner.Y <= DeathRow)
+            {
+                State = RoundState.Death;
+                ClearBoard();
+                Streak = 0;
+                Emit(Change.Death, Runner);
+                return true;
+            }
+
+            // Commit the goal and handoff in one tick. No animation callback can score.
+            State = RoundState.Success;
+            Emit(Change.Goal, Runner);
+            State = RoundState.Transition;
+            ClearBoard();
+            if (Tutorial)
+            {
+                State = RoundState.Results;
+                Emit(Change.TutorialComplete, Runner);
+                return true;
+            }
+            Streak++;
+            PrepareRound();
+            Emit(Change.LevelStart, Runner);
+            return true;
+        }
+
+        private void ClearBoard()
+        {
             foreach (Piece piece in pieces) Emit(Change.Despawn, piece.Origin, piece.Id);
             pieces.Clear();
             SupportId = 0;
-            if (Runner.Y <= DeathRow || Tutorial)
-            {
-                Streak = 0;
-                Finished = true;
-                Emit(Tutorial ? Change.TutorialComplete : Change.Death, Runner);
-            }
-            else
-            {
-                Streak++;
-                levelStart = Tick;
-                ResetActors();
-                Emit(Change.LevelStart, Runner);
-            }
-            return true;
+            lastFire = Tick;
+        }
+
+        // Scene navigation is outside the replay. Stop ticks before requesting a load.
+        public void EndRun()
+        {
+            events.Clear();
+            State = RoundState.Results;
+            ClearBoard();
+            Streak = 0;
         }
     }
 }

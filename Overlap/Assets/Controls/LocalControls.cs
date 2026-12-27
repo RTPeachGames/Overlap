@@ -12,7 +12,7 @@ namespace Overlap.Controls
         private readonly InputActionMap wasd = new InputActionMap("WASD");
         private readonly InputActionMap arrows = new InputActionMap("Arrows");
         private Gamepad first, second;
-        private bool swapped;
+        public bool Swapped { get; private set; }
 
         public LocalControls()
         {
@@ -35,7 +35,7 @@ namespace Overlap.Controls
             var action = map.AddAction(direction, InputActionType.Button, "<Keyboard>/" + key);
             action.AddBinding("<Gamepad>/dpad/" + direction);
             action.AddBinding("<Gamepad>/leftStick/" + direction);
-            Buttons RoleButton() => map == (swapped ? wasd : arrows) ? runner : shooter;
+            Buttons RoleButton() => map == (Swapped ? wasd : arrows) ? runner : shooter;
             action.performed += context => buffer.Press(RoleButton(), context.time);
             action.canceled += _ => buffer.Release(RoleButton());
         }
@@ -81,10 +81,11 @@ namespace Overlap.Controls
         // Leave actions enabled. A button already down must be released and pressed again.
         public void Clear() => buffer.Clear();
 
-        public void Swap()
+        public void SetRoles(bool swapped)
         {
+            if (Swapped == swapped) return;
             Clear();
-            swapped = !swapped;
+            Swapped = swapped;
         }
 
         public void Dispose()

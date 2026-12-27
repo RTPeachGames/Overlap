@@ -47,13 +47,13 @@ public class LocalControlsTests : InputTestFixture
         InputSystem.Update();
         Assert.AreEqual(Left | ShooterUp | FireRight, Step());
         Assert.AreEqual(Up, Step());
-        controls.Swap();
+        controls.SetRoles(true);
         InputSystem.QueueStateEvent(keys, new KeyboardState(Key.W, Key.DownArrow, Key.RightArrow));
         InputSystem.Update();
         Assert.AreEqual(Up | ShooterDown, Step());
         while (game.Tick < 19) Step();
         Assert.AreEqual(Up | ShooterDown | FireLeft, Step());
-        controls.Swap();
+        controls.SetRoles(false);
         for (int i = 0; i < 10; i++) Assert.AreEqual(None, Step());
         Release(keys.wKey);
         Press(keys.wKey);
@@ -69,7 +69,7 @@ public class LocalControlsTests : InputTestFixture
         Set(second.leftStick, Vector2.up);
         Assert.AreEqual(FireRight | Up, Step());
         Press(second.dpad.right);
-        controls.Swap();
+        controls.SetRoles(true);
         for (int i = 0; i < 11; i++) Assert.AreEqual(None, Step());
         Set(second.leftStick, Vector2.zero);
         Release(first.dpad.left);
@@ -84,7 +84,7 @@ public class LocalControlsTests : InputTestFixture
         Press(second.dpad.up);
         Assert.AreEqual(None, Step());
         Assert.AreEqual(ShooterUp, Step());
-        controls.Swap();
+        controls.SetRoles(false);
         Release(first.dpad.down);
         Press(first.dpad.down);
         Assert.AreEqual(None, Step());

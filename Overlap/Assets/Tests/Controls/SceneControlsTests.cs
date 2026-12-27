@@ -1,6 +1,8 @@
 using System.Collections;
 using System.Linq;
+using System.Reflection;
 using NUnit.Framework;
+using Overlap.Controls;
 using Overlap.Simulation;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -27,6 +29,86 @@ public class SceneControlsTests : InputTestFixture
     }
 
     [UnityTest]
+    public IEnumerator GoalWithAnimationDisabledReleasesViewsAndIgnoresDuplicateSignals()
+    {
+        var keyboard = InputSystem.AddDevice<Keyboard>();
+        yield return SceneManager.LoadSceneAsync("Game", LoadSceneMode.Additive);
+        scene = SceneManager.GetSceneByName("Game");
+        yield return null;
+        var root = GameObject.Find("TetrisRoot").GetComponent("TetrisRoot");
+        var manager = GameObject.Find("GameManager").GetComponent("GameManager");
+        var players = GameObject.Find("PlayerManager").GetComponent("PlayersManager");
+        var controls = (LocalControls)players.GetType().GetProperty("Controls").GetValue(players);
+        SpriteRenderer Actor(string name) =>
+            ((Component)players.GetType().GetProperty(name).GetValue(players)).GetComponent<SpriteRenderer>();
+        var runner = Actor("Runner");
+        var shooter = Actor("Shooter");
+        var initialRunner = runner.sprite;
+        var initialShooter = shooter.sprite;
+        var score = GameObject.Find("Score (TMP)").GetComponent("TextMeshProUGUI");
+        string Labels() => (string)score.GetType().GetProperty("text").GetValue(score);
+        StringAssert.Contains("WASD/Pad 1  Shooter", Labels());
+        StringAssert.Contains("Arrows/Pad 2  Runner", Labels());
+        var edge = (Transform)manager.GetType().GetField("rightEdge").GetValue(manager);
+        float start = edge.position.x;
+        manager.GetType().GetField("switchPlayers").SetValue(manager, null);
+        int ActiveViews() => root.GetComponentsInChildren<MonoBehaviour>()
+            .Count(view => view.GetType().Name == "BlockManager");
+
+        // Drive the first seed-zero staircase synchronously through the real scene adapter.
+        Assert.Zero(ActiveViews());
+        var game = new GridSimulation(0);
+        root.GetType().GetField("game", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(root, game);
+        int[] right = { 69, 76, 89, 96, 106, 110, 112, 114, 115, 117 };
+        int[] up = { 63, 66, 85, 86, 95, 109, 111, 113, 116, 118, 120, 121, 122, 123, 124 };
+        for (int tick = 1; tick < 125; tick++)
+        {
+            Buttons input = Buttons.None;
+            if (tick <= 22 && tick % 2 == 0) input |= Buttons.ShooterDown;
+            if (tick >= 22 && tick % 10 == 2) input |= Buttons.FireLeft;
+            if (tick >= 24 && tick % 10 == 4) input |= Buttons.ShooterUp;
+            if (tick == 35 || tick == 119) input |= Buttons.Left;
+            if (right.Contains(tick)) input |= Buttons.Right;
+            if (up.Contains(tick)) input |= Buttons.Up;
+            root.SendMessage("Advance", input);
+            Assert.AreEqual(game.Pieces.Count, ActiveViews());
+        }
+        Assert.Greater(ActiveViews(), 0);
+        currentTime = Time.realtimeSinceStartupAsDouble;
+        InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.A, Key.LeftArrow));
+        InputSystem.Update();
+        root.SendMessage("Advance", Buttons.Up);
+        manager.SendMessage("ShowLevel", 1);
+        manager.SendMessage("ShowLevel", 1);
+        manager.SendMessage("ShowLevel", 2);
+        Assert.AreEqual(1, game.Streak);
+        Assert.AreEqual(start + 1, edge.position.x, 0.001f);
+        Assert.AreEqual(initialShooter, runner.sprite);
+        Assert.AreEqual(initialRunner, shooter.sprite);
+        Assert.IsTrue(controls.Swapped);
+        StringAssert.Contains("WASD/Pad 1  Runner", Labels());
+        StringAssert.Contains("Arrows/Pad 2  Shooter", Labels());
+        Canvas.ForceUpdateCanvases();
+        var mesh = (Mesh)score.GetType().GetProperty("mesh").GetValue(score);
+        Assert.IsTrue(mesh.uv2.Any(uv => uv.y != 0), "Legacy TMP shader requires glyph scale");
+        var corners = new Vector3[4];
+        ((RectTransform)score.transform).GetWorldCorners(corners);
+        Assert.That(corners[0].x, Is.InRange(0f, (float)Screen.width));
+        Assert.That(corners[0].y, Is.InRange(0f, (float)Screen.height));
+        Assert.That(corners[2].x, Is.InRange(0f, (float)Screen.width));
+        Assert.That(corners[2].y, Is.InRange(0f, (float)Screen.height));
+        Assert.Zero(ActiveViews());
+        for (int i = 0; i < 21; i++)
+        {
+            Assert.AreEqual(Buttons.None, controls.ReadNext(game, currentTime));
+            root.SendMessage("Advance", Buttons.None);
+        }
+        Assert.AreEqual(1, ActiveViews());
+        root.SendMessage("EndRun");
+        Assert.Zero(ActiveViews());
+    }
+
+    [UnityTest]
     public IEnumerator BothPadsKeepTheirSeatsThroughPauseAndTwoForcedRoleSwaps()
     {
         var first = InputSystem.AddDevice<Gamepad>();
@@ -48,7 +130,7 @@ public class SceneControlsTests : InputTestFixture
         }
 
         PressBoth();
-        players.SendMessage("OnLevelStart");
+        players.SendMessage("SetRoles", true);
         yield return new WaitForSeconds(0.35f);
         Assert.IsTrue(recording.Inputs().All(input => input == Buttons.None));
         InputSystem.QueueStateEvent(first, new GamepadState());
@@ -65,7 +147,7 @@ public class SceneControlsTests : InputTestFixture
         menu.SendMessage("Pause");
         yield return new WaitForSeconds(1.1f);
         Assert.IsTrue(recording.Inputs().Skip(pausedAt).All(input => input == Buttons.None));
-        players.SendMessage("OnLevelStart");
+        players.SendMessage("SetRoles", false);
         InputSystem.QueueStateEvent(first, new GamepadState());
         InputSystem.QueueStateEvent(second, new GamepadState());
         PressBoth();
@@ -96,6 +178,7 @@ public class SceneControlsTests : InputTestFixture
         menu.SendMessage("Pause");
         int pausedAt = recording.Ticks;
         Assert.AreEqual(0, Time.timeScale);
+        Assert.IsTrue(menu.transform.Find("PauseImage").gameObject.activeInHierarchy);
         InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.S, Key.D, Key.RightArrow));
         InputSystem.Update();
         Assert.IsTrue(keyboard.sKey.isPressed);
@@ -103,6 +186,7 @@ public class SceneControlsTests : InputTestFixture
         yield return null;
         Assert.AreEqual(pausedAt, recording.Ticks);
         menu.SendMessage("Pause");
+        Assert.IsFalse(menu.transform.Find("PauseImage").gameObject.activeInHierarchy);
         yield return new WaitForSeconds(0.35f);
         Assert.Greater(recording.Ticks, pausedAt);
         Assert.IsTrue(recording.Inputs().All(input => input == Buttons.None));

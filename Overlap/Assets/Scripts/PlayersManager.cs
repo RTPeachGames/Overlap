@@ -30,9 +30,10 @@ public class PlayersManager : MonoBehaviour
         if (Instance == this) Instance = null;
     }
 
-    public void OnLevelStart()
+    public void SetRoles(bool swapped)
     {
-        Controls.Swap();
+        if (Controls.Swapped == swapped) return;
+        Controls.SetRoles(swapped);
         (frogger.sprite, creator.sprite) = (creator.sprite, frogger.sprite);
     }
 }

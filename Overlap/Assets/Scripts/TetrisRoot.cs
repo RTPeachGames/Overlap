@@ -13,6 +13,7 @@ public class TetrisRoot : MonoBehaviour
     private Vector3 origin;
     private double elapsed;
 
+    public GridSimulation Game => game;
     public Replay Recording => game.Recording;
     public static Replay LastRecording { get; private set; }
 
@@ -36,11 +37,30 @@ public class TetrisRoot : MonoBehaviour
         if (game != null) LastRecording = Recording;
     }
 
+    public void SetPaused(bool paused)
+    {
+        controls.Clear();
+        game.SetPaused(paused);
+    }
+
+    public void EndRun()
+    {
+        controls.Clear();
+        game.EndRun();
+        ReleaseViews();
+    }
+
+    private void ReleaseViews()
+    {
+        foreach (GridEvent change in game.Events)
+            if (change.Kind == Change.Despawn) spawner.Release(change.PieceId);
+    }
+
     // Process after GameManager.Update so Escape wins over a tick in the same frame.
     private void LateUpdate()
     {
         if (game.Finished) return;
-        if (Time.timeScale == 0)
+        if (game.State == RoundState.Paused || Time.timeScale == 0)
         {
             controls.Clear();
             return;
@@ -59,18 +79,16 @@ public class TetrisRoot : MonoBehaviour
         Shape previous = game.Preview;
         game.Step(buttons);
         var manager = GameManager.Instance;
+        ReleaseViews();
         if (game.Preview != previous) manager.menu.SetBlockImage((int)game.Preview);
-        foreach (GridEvent change in game.Events)
-        {
-            switch (change.Kind)
-            {
-                case Change.Despawn: spawner.Release(change.PieceId); break;
-                case Change.LevelStart: manager.ShowLevel(game.Streak); break;
-                case Change.Death: manager.PlayerDied(); break;
-                case Change.TutorialComplete: manager.EndTutorial(); break;
-            }
-        }
         Draw();
+        if (game.Finished)
+        {
+            controls.Clear();
+            if (game.State == RoundState.Death) manager.PlayerDied();
+            else manager.EndTutorial();
+        }
+        else if (game.State == RoundState.Ready) manager.ShowLevel(game.Streak);
     }
 
     private void Draw()
