@@ -145,6 +145,9 @@ public class SceneControlsTests : InputTestFixture
             Assert.AreEqual(stage, run.Result.StagesCleared);
             yield return null;
             Assert.IsTrue(ArcadeLabel($"STAGE {stage:00} CLEAR!"));
+            var scratch = GameObject.Find("Arcade").GetComponents<AudioSource>()
+                .Single(source => source.clip && source.clip.name == "Sound for Role switch");
+            Assert.IsFalse(scratch.isPlaying);
             menu.SendMessage("Pause");
             float Progress() => (float)root.GetType().GetProperty("TransitionProgress").GetValue(root);
             float progress = Progress();
@@ -153,6 +156,8 @@ public class SceneControlsTests : InputTestFixture
             menu.SendMessage("Pause");
             yield return new WaitForSecondsRealtime(1.95f);
             Assert.IsTrue(ArcadeLabel("SWAP ROLES!"));
+            Assert.IsTrue(scratch.isPlaying);
+            Assert.IsFalse(GameObject.Find("balck screen animation").GetComponent<AudioSource>().isPlaying);
             Assert.IsTrue(ArcadeLabel("RUNNER") && ArcadeLabel("SHOOTER"));
             Assert.AreEqual(game.RolesSwapped, stage == 1);
             Assert.AreEqual(time, run.Result.ElapsedMs);
@@ -166,7 +171,19 @@ public class SceneControlsTests : InputTestFixture
             Assert.AreEqual(tick, game.Tick);
             Assert.AreEqual(time, run.Result.ElapsedMs);
             AssertNextBesideBoard(game);
-            if (stage == 2)
+            Assert.IsTrue(ArcadeLabel("TEAM LIVES"));
+            Assert.IsTrue(ArcadeLabel("CLEAR 03    +1 HEART"));
+            if (stage == 1)
+            {
+                // The next route is injected in a single frame. Let the original
+                // clip's silent padding finish first, without advancing the route.
+                if (scratch.isPlaying) Assert.Greater(scratch.time, 2.45f);
+                ((Behaviour)root).enabled = false;
+                yield return new WaitForSecondsRealtime(.65f);
+                ((Behaviour)root).enabled = true;
+                Assert.IsFalse(scratch.isPlaying);
+            }
+            else
             {
                 yield return new WaitForSecondsRealtime(.24f);
                 Assert.Greater(game.Tick, tick);
@@ -196,7 +213,8 @@ public class SceneControlsTests : InputTestFixture
         long held = run.Result.ElapsedMs;
         int tick = game.Tick;
         yield return new WaitForSecondsRealtime(.35f);
-        Assert.IsTrue(ArcadeLabel("BACK TO START"));
+        Assert.IsTrue(ArcadeLabel("WALL    -1/2 HEART"));
+        Assert.AreEqual(3, game.HalfHearts);
         Assert.AreEqual(tick, game.Tick);
         Assert.AreEqual(held, run.Result.ElapsedMs);
         yield return new WaitForSecondsRealtime(1);

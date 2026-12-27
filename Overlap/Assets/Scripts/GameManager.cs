@@ -96,7 +96,9 @@ public class GameManager : MonoBehaviour
         rightEdge.Translate(Vector3.right * expansion);
         if (expansion != 0) arena?.Frame(displayedEdge, 0);
         menu.UpdateMenu();
-        if (switchPlayers && switchPlayers.isActiveAndEnabled)
+        // The jam clips enable a play-on-awake scratch at frame zero.
+        // Arcade times the same clip to its own role exchange instead.
+        if (!board.Game.Arcade && switchPlayers && switchPlayers.isActiveAndEnabled)
             switchPlayers.SetTrigger(board.Game.RolesSwapped ? "SwitchTime" : "SwitchPlaces");
     }
 

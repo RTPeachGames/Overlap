@@ -15,7 +15,9 @@ namespace Overlap.Simulation
         private GridSimulation(GridSimulation start)
         {
             Focus = start.Focus.Snapshot();
-            Recording = new Replay(start.Recording.Seed, false, Focus.Settings, start.Recording.Sequence, start.Arcade);
+            Recording = new Replay(start.Recording.Seed, false, Focus.Settings, start.Recording.Sequence, start.Recording.Format);
+            HeartSlots = start.HeartSlots;
+            HalfHearts = start.HalfHearts;
             if (start.Tick % ShooterPeriod != 0) Recording.Append(Buttons.None);
             levelStart = Tick;
             lastFire = Tick - (start.Tick - start.lastFire);

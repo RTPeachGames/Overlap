@@ -16,7 +16,7 @@ namespace Overlap.Simulation
     public enum Change
     {
         Spawn, Move, Despawn, ShooterMove, Carry, Step, Blocked,
-        Reset, LevelStart, Death, TutorialComplete, Goal, KnotCollected, Rescued, TrialComplete
+        Reset, LevelStart, Death, TutorialComplete, Goal, KnotCollected, Rescued, TrialComplete, Damage
     }
 
     public readonly struct GridEvent
@@ -50,17 +50,27 @@ namespace Overlap.Simulation
         public const int Landing = -1;
 
         // Fixed steps are safe resting places. Moving pieces take priority on overlap.
-        public bool HasStep(Cell c)
+        public bool HasStep(Cell c) => FixedBlock(c).HasValue;
+
+        public Shape? FixedBlock(Cell c)
         {
-            if (!Arcade || c.Y < 0 || c.Y > FinishRow) return false;
-            if (c.Y == 0) return c.X >= 1 && c.X < Edge;
-            // The first two pieces teach the bridge. Build the rest together.
-            if (Streak != 0) return false;
-            if (c.Y <= 2) return c.X == 1;
-            if (Tutorial) return c.Y >= 4 && Math.Abs(c.X) < Edge;
-            if (c.Y == 4) return c.X == 1;
-            if (c.Y == 5) return c.X == 0 || c.X == 1;
-            return c.Y == 6 && c.X == 0;
+            if (!Arcade || c.Y < 0 || c.Y > FinishRow || Math.Abs((long)c.X) >= Edge) return null;
+            if (c.Y == 0) return c.X >= 1 ? (Tutorial ? Shape.Plus : Shape.Hook) : (Shape?)null;
+            if (UsesHearts && Edge == ExpandedEdge)
+            {
+                // Three separated islands. Mirror the crossing without moving the entry ledge.
+                int x = RolesSwapped ? c.X : -c.X;
+                if ((c.Y == 3 || c.Y == 4) && (x == 2 || x == 3)) return Shape.Square;
+                if ((c.Y == 8 && x >= -3 && x <= -1) || (c.Y == 7 && x == -2)) return Shape.Plus;
+                if ((x == 2 && c.Y >= 11 && c.Y <= 13) || (c.Y == 11 && x == 1)) return Shape.Hook;
+                return null;
+            }
+            if (Streak != 0) return null;
+            if (c.Y <= 2 && c.X == 1) return Tutorial ? Shape.Plus : Shape.Hook;
+            if (Tutorial) return c.Y >= 4 ? Shape.Plus : (Shape?)null;
+            if ((c.Y == 4 && c.X == 1) || (c.Y == 5 && (c.X == 0 || c.X == 1)) ||
+                (c.Y == 6 && c.X == 0)) return Shape.ZigZag;
+            return null;
         }
         public const int ShooterPeriod = 2, CooldownTicks = 10;
         // Prototype budget per stage. Missed offers expire with the piece.
@@ -88,6 +98,12 @@ namespace Overlap.Simulation
         public int Edge { get; private set; }
         private int[] Lanes => Edge != ExpandedEdge ? NarrowLanes :
             Streak < Recording.Sequence.ExpansionStage ? WideLanes : LateLanes;
+        // Version 8 shares one pool between both seats. Amounts use integer halves.
+        public bool UsesHearts => !Tutorial && Recording.Format >= 8;
+        public int HalfHearts { get; private set; }
+        public int HeartSlots { get; private set; }
+        public int NextHeartStage => !UsesHearts || Streak >= 9 ? 0 : (Streak / 3 + 1) * 3;
+        public static int HeartAward(int cleared) => cleared == 3 ? 1 : cleared == 6 ? 2 : cleared == 9 ? 3 : 0;
         public bool HasSecondChance { get; private set; }
         private Stage Stage => Recording.Sequence.At(Streak);
         public Cell Runner { get; private set; }
@@ -104,10 +120,15 @@ namespace Overlap.Simulation
 
         public GridSimulation(uint seed, bool tutorial = false, FocusSettings focus = null,
             StageSequence sequence = null, bool arcade = false)
+            : this(seed, tutorial, focus, sequence, arcade ? Replay.Version : 6) { }
+
+        internal GridSimulation(uint seed, bool tutorial, FocusSettings focus, StageSequence sequence, int format)
         {
             Focus = new SharedFocus(focus ?? FocusSettings.Default);
             Recording = new Replay(seed, tutorial, Focus.Settings,
-                tutorial ? StageSequence.Default : sequence ?? StageSequence.Default, arcade);
+                tutorial ? StageSequence.Default : sequence ?? StageSequence.Default, format);
+            HeartSlots = UsesHearts ? 2 : 0;
+            HalfHearts = HeartSlots * 2;
             Pieces = pieces.AsReadOnly();
             Events = events.AsReadOnly();
             random = seed;
@@ -197,6 +218,13 @@ namespace Overlap.Simulation
             else return;
 
             Cell target = Runner + delta;
+            // The off-board starting spot is safe until the runner actually enters.
+            if (UsesHearts && SupportId != 0 && Math.Abs(target.X) >= Edge)
+            {
+                Runner = target;
+                ResolveBoundary();
+                return;
+            }
             int id = SupportAt(target);
             if (id == 0)
             {
@@ -301,32 +329,25 @@ namespace Overlap.Simulation
 
         private bool ResolveBoundary()
         {
-            // Side exits never spend a rescue.
-            if (Math.Abs(Runner.X) >= Edge || (Tutorial && Runner.Y <= DeathRow))
+            bool wall = Math.Abs(Runner.X) >= Edge;
+            if (wall || Runner.Y <= DeathRow)
             {
+                if (UsesHearts)
+                {
+                    HalfHearts = Math.Max(0, HalfHearts - (wall ? 1 : 2));
+                    Emit(Change.Damage, Runner);
+                    if (HalfHearts == 0) return Die();
+                }
+                else if (!wall && !Tutorial && !HasSecondChance) return Die();
+
+                bool rescue = !wall && HasSecondChance;
+                if (rescue) HasSecondChance = false;
                 Runner = new Cell(Edge, 0);
                 SupportId = 0;
-                Emit(Change.Reset, Runner);
+                Emit(rescue ? Change.Rescued : Change.Reset, Runner);
                 return true;
             }
-            if (Runner.Y > DeathRow && Runner.Y < FinishRow) return false;
-
-            if (Runner.Y <= DeathRow)
-            {
-                if (HasSecondChance)
-                {
-                    HasSecondChance = false;
-                    Runner = new Cell(Edge, 0);
-                    SupportId = 0;
-                    Emit(Change.Rescued, Runner);
-                    return true;
-                }
-                State = RoundState.Death;
-                ClearBoard();
-                Streak = 0;
-                Emit(Change.Death, Runner);
-                return true;
-            }
+            if (Runner.Y < FinishRow) return false;
 
             // Commit the goal and handoff in one tick. No animation callback can score.
             State = RoundState.Success;
@@ -343,9 +364,15 @@ namespace Overlap.Simulation
             if (Streak < sequence.Stages.Count)
             {
                 if (Stage.GrantFocus) Focus.Grant();
-                if (Stage.GrantSecondChance && sequence.SecondChanceEnabled) HasSecondChance = true;
+                if (!UsesHearts && Stage.GrantSecondChance && sequence.SecondChanceEnabled) HasSecondChance = true;
             }
             Streak++;
+            if (UsesHearts)
+            {
+                int earned = HeartAward(Streak);
+                HeartSlots += earned;
+                HalfHearts += earned * 2;
+            }
             if (sequence.FiniteTrial && Streak == sequence.Stages.Count)
             {
                 State = RoundState.Results;
@@ -354,6 +381,15 @@ namespace Overlap.Simulation
             }
             PrepareRound();
             Emit(Change.LevelStart, Runner);
+            return true;
+        }
+
+        private bool Die()
+        {
+            State = RoundState.Death;
+            ClearBoard();
+            Streak = 0;
+            Emit(Change.Death, Runner);
             return true;
         }
 

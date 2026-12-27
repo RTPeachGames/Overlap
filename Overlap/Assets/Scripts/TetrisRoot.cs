@@ -30,6 +30,7 @@ public class TetrisRoot : MonoBehaviour
 
     // The grid has already committed the event. The scene holds the next tick
     // for a fixed time, independent of the renderer or Animator callbacks.
+    public const float HandoffSeconds = 3.55f;
     public Change? Transition { get; private set; }
     public float TransitionProgress => Transition.HasValue ? 1-transitionSeconds/transitionDuration : 1;
     public Cell Departure { get; private set; }
@@ -120,12 +121,12 @@ public class TetrisRoot : MonoBehaviour
             {
                 switch (change.Kind)
                 {
-                    case Change.Carry: case Change.Step: Departure = change.Position; break;
-                    case Change.Reset: Hold(change.Kind, .95f); break;
+                    case Change.Damage: case Change.Carry: case Change.Step: Departure = change.Position; break;
+                    case Change.Reset: Hold(change.Kind, Departure.Y <= GridSimulation.DeathRow ? 1.45f : .95f); break;
                     case Change.Rescued: Hold(change.Kind, 1.35f); break;
                     case Change.Death: Hold(change.Kind, 1.45f); break;
                     case Change.TutorialComplete: case Change.TrialComplete: Hold(change.Kind, 1.25f); break;
-                    case Change.LevelStart: Hold(change.Kind, 2.85f); break;
+                    case Change.LevelStart: Hold(change.Kind, HandoffSeconds); break;
                 }
             }
             Changed?.Invoke(change);

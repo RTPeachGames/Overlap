@@ -16,6 +16,7 @@ public sealed partial class ArcadeCanvas : Graphic
     private Font body, display;
     private int used;
     private float mid, width, time, scale;
+    private float zoom=1, opacity=1;
 
     protected override void OnPopulateMesh(VertexHelper mesh)
     {
@@ -23,12 +24,13 @@ public sealed partial class ArcadeCanvas : Graphic
         mesh.AddUIVertexStream(vertices, indices);
     }
 
-    private Vector2 Point(float x, float y) => new Vector2(x - mid, 450 - y);
+    private Vector2 Point(float x, float y) => new Vector2(x - mid, 450 - y)*zoom;
 
     private void Vertex(Vector2 p, Color c)
     {
         var v = UIVertex.simpleVert;
         v.position = Point(p.x, p.y);
+        c.a *= opacity;
         v.color = c;
         vertices.Add(v);
     }
@@ -106,7 +108,8 @@ public sealed partial class ArcadeCanvas : Graphic
         var label = labels[used++];
         label.enabled = true;
         label.font = heavy ? display : body;
-        label.fontSize = size;
+        label.fontSize = Mathf.RoundToInt(size*zoom);
+        color.a *= opacity;
         label.color = color;
         label.text = value;
         label.rectTransform.anchoredPosition = Point(x,y);

@@ -9,7 +9,7 @@ public sealed partial class ArcadeCanvas
 
     private void React(GridEvent change)
     {
-        sound.Play(change);
+        sound.Play(change,board.Departure.Y<=GridSimulation.DeathRow);
         switch (change.Kind)
         {
             case Change.Blocked: blocked=Time.time; miss=change.Position; break;
@@ -26,6 +26,7 @@ public sealed partial class ArcadeCanvas
                 break;
             case Change.KnotCollected: bonus=Time.time; break;
             case Change.LevelStart:
+                scratched=false;
                 peak=milestone=0; previous=change.Position;
                 reward=blocked=bonus=launch=step=-10;
                 break;
@@ -103,7 +104,7 @@ public sealed partial class ArcadeCanvas
     private float X(int col) => mid+col*pitch;
     private float Y(int row) => baseline-row*pitch;
 
-    private void Arena(GridSimulation g)
+    private void Arena(GridSimulation g,bool landing=false)
     {
         bool lesson=g.Tutorial;
         pitch=lesson?82:40;
@@ -126,12 +127,8 @@ public sealed partial class ArcadeCanvas
             for (int j=low;j<=top;j++)
             {
                 if (i==first) Box(left,Y(j)-pitch/2,half*2,1,Alpha(Lilac,.11f));
-                if (g.HasStep(new Cell(i,j)))
-                {
-                    Color block=lesson?PieceColor(Shape.Plus):j<3?PieceColor(Shape.Hook):
-                        PieceColor(Shape.ZigZag);
-                    Tile(X(i),Y(j),pitch,block,0);
-                }
+                if (g.FixedBlock(new Cell(i,j)) is Shape locked)
+                    Tile(X(i),Y(j),pitch,PieceColor(locked),0);
             }
         }
         float goal=Y(top);
@@ -163,7 +160,7 @@ public sealed partial class ArcadeCanvas
 
         float shot=reduced?0:Mathf.Clamp01(1-(Time.time-launch)*5);
         float gx=left-pitch*.96f;
-        Token(gx-shot*8,aim,pitch*1.12f,true);
+        if(!landing) Token(gx-shot*8,aim,pitch*1.12f,true);
         Line(gx+pitch*.62f,aim-6,gx+pitch*.75f,aim,3,Gold);
         Line(gx+pitch*.62f,aim+6,gx+pitch*.75f,aim,3,Gold);
         if(shot>0) Spark(left,aim,shot*23,Gold);
@@ -198,14 +195,14 @@ public sealed partial class ArcadeCanvas
                     5*(1-trail),Aqua);
             }
         }
-        if (board.Transition.HasValue)
+        if (!landing && board.Transition.HasValue)
         {
             if(!lesson && !g.Finished) Hud(g,left,shot);
             ReturnToStart(g);
             return;
         }
         if(!lesson) Climb(right,rx,ry);
-        Token(rx,ry,pitch*1.05f,false);
+        if(!landing) Token(rx,ry,pitch*1.05f,false);
         if(g.Runner.X==g.Edge)
         {
             float x=right-pitch*.5f+Mathf.Sin(time*6)*4;
@@ -217,6 +214,12 @@ public sealed partial class ArcadeCanvas
             float y=ry-49-(Time.time-bonus)*(reduced?0:28);
             Box(rx-50,y-18,94,37,Pink,6);
             Label("-2 SEC",rx,y,21,White,true);
+        }
+        if(landing)
+        {
+            // Keep the side panels inside the viewport while the playfield pulls back.
+            zoom=1;
+            opacity=Ease(.46f,1,opacity);
         }
         if (lesson) Lesson(g);
         else Hud(g,left,shot);
@@ -267,7 +270,8 @@ public sealed partial class ArcadeCanvas
         float offset=Mathf.Min(mid*.708f,595);
         float l=mid-offset,r=mid+offset;
         var score=board.Run.Result;
-        Label("OVERLAP",l,83,50,White,true);
+        if(g.UsesHearts) Lives(g,l);
+        else Label("OVERLAP",l,83,50,White,true);
         Label($"STAGE     {g.Streak+1:00}",l,153,23,Aqua);
         Label(Names[Theme(g.Streak)],l,198,41,White,true);
         Label("RUN TIME",r,82,21,White);
@@ -288,8 +292,16 @@ public sealed partial class ArcadeCanvas
         Label(swapped?"WASD   /   PAD 1":"ARROWS   /   PAD 2",r,368,21,White);
         Label(swapped?"Up / Down    Aim":"W / S    Aim",shooter,418+shift,23,Lilac);
         Label(swapped?"Left / Right    Fire":"A / D    Fire",shooter,454+shift,23,Lilac);
-        Label("Step on blocks.",r,418,23,Lilac);
-        Label("Ride them to the gate.",r,454,23,Lilac);
+        if(g.UsesHearts)
+        {
+            Label("WALL    -1/2 HEART",r,418,22,Lilac,true);
+            Label("FIRE    -1 HEART",r,454,22,Lilac,true);
+        }
+        else
+        {
+            Label("Step on blocks.",r,418,23,Lilac);
+            Label("Ride them to the gate.",r,454,23,Lilac);
+        }
         ClockIcon(r-100,536,21);
         Label("TIME BONUS",r+26,516,19,White);
         Label("-2 SECONDS",r+26,550,26,Pink,true);
@@ -301,7 +313,7 @@ public sealed partial class ArcadeCanvas
         Label("Q  /  R SHIFT     Slow time",r,719,21,White);
         if(g.HasSecondChance) Label("SECOND CHANCE",r,784,20,Gold);
         Label("ESC    /    PAUSE",r,835,22,White,true);
-        if(click && Mathf.Abs(mouse.x-r)<120 && Mathf.Abs(mouse.y-835)<30) GameManager.Instance.TogglePause();
+        if(!board.Transition.HasValue && click && Mathf.Abs(mouse.x-r)<120 && Mathf.Abs(mouse.y-835)<30) GameManager.Instance.TogglePause();
 
         if(board.Transition.HasValue) return;
         float hintY=shift>0?810:690;

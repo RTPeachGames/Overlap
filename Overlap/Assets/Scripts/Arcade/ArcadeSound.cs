@@ -10,7 +10,7 @@ public sealed class ArcadeSound : MonoBehaviour
     private const int Rate = 24000;
     private static IEnumerator song;
     private static AudioClip loop;
-    private AudioSource music, fx;
+    private AudioSource music, fx, scratch;
     private AudioClip hop, bump, shot, aim, focus, win, loss;
     public static bool MusicOn { get; private set; } = true;
     public static bool EffectsOn { get; private set; } = true;
@@ -39,6 +39,19 @@ public sealed class ArcadeSound : MonoBehaviour
         fx = gameObject.AddComponent<AudioSource>();
         fx.volume = .55f;
         PrepareCues();
+    }
+
+    private void Start()
+    {
+        // The serialized Switch source lives under an inactive AudioManager.
+        // Borrow its clip without re-enabling the old audio hierarchy.
+        var manager = GameManager.Instance;
+        if (!manager || !manager.switchSound || !manager.switchSound.clip) return;
+        scratch = gameObject.AddComponent<AudioSource>();
+        scratch.playOnAwake = false;
+        scratch.volume = .46f;
+        scratch.clip = manager.switchSound.clip;
+        if (scratch.clip.loadState == AudioDataLoadState.Unloaded) scratch.clip.LoadAudioData();
     }
 
     private void PrepareCues()
@@ -98,11 +111,21 @@ public sealed class ArcadeSound : MonoBehaviour
     }
 
     public void ToggleMusic() { MusicOn = !MusicOn; music.mute = !MusicOn; }
-    public void ToggleEffects() => EffectsOn = !EffectsOn;
+    public void ToggleEffects()
+    {
+        EffectsOn = !EffectsOn;
+        if (scratch) scratch.mute = !EffectsOn;
+    }
+
+    public void SwitchRoles()
+    {
+        if (scratch && EffectsOn) scratch.Play();
+    }
+
     public void Slow() { if (EffectsOn) fx.PlayOneShot(focus); }
 
     private float lastBump = -1;
-    public void Play(GridEvent e)
+    public void Play(GridEvent e, bool fire)
     {
         if (!EffectsOn) return;
         switch (e.Kind)
@@ -112,6 +135,7 @@ public sealed class ArcadeSound : MonoBehaviour
                 if (e.Position.Y < GridSimulation.SpawnRow) fx.PlayOneShot(shot);
                 break;
             case Change.Step: fx.PlayOneShot(hop,.7f); break;
+            case Change.Reset when fire: fx.PlayOneShot(loss,.73f); break;
             case Change.Blocked:
             case Change.Reset:
                 if (Time.time-lastBump > .36f) { lastBump = Time.time; fx.PlayOneShot(bump,.6f); }

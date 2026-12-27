@@ -5,6 +5,98 @@ using static Overlap.Simulation.Buttons;
 public class ArcadeTests
 {
     [Test]
+    public void ExpandedStagesHaveThreeSeparatedFixedPiecesAndAnOpenGate()
+    {
+        var g = new GridSimulation(0, arcade: true);
+        for (int stage = 1; stage <= 5; stage++)
+        {
+            if (stage == 2 || stage == 3) Assert.IsFalse(g.HasStep(new Cell(2, 3)));
+            if (stage >= 4)
+            {
+                int count = 0;
+                for (int y = 1; y <= g.FinishRow; y++)
+                for (int x = 1 - g.Edge; x < g.Edge; x++)
+                {
+                    if (g.SupportAt(new Cell(x, y)) != GridSimulation.Landing) continue;
+                    count++;
+                    Assert.IsTrue(y == 3 || y == 4 || y == 7 || y == 8 || (y >= 11 && y <= 13));
+                }
+                Assert.AreEqual(12, count);
+                int side = stage == 4 ? 1 : -1;
+                Assert.AreEqual(Shape.Square, g.FixedBlock(new Cell(side * 2, 4)));
+                Assert.AreEqual(Shape.Plus, g.FixedBlock(new Cell(-side * 2, 8)));
+                Assert.AreEqual(Shape.Hook, g.FixedBlock(new Cell(side * 2, 12)));
+            }
+            foreach (Buttons b in g.StageRoute) g.Step(b);
+        }
+    }
+
+    [Test]
+    public void FurnaceAndTwoWallsSpendExactlyTwoSharedHearts()
+    {
+        var g = new GridSimulation(0, arcade: true);
+        Assert.AreEqual(4, g.HalfHearts);
+        g.Step(Right); // Waiting outside the board is safe.
+        Assert.AreEqual(4, g.HalfHearts);
+        g.Step(Left);
+        g.Step(Left);
+        for (int i = 0; i < 500 && g.HalfHearts == 4; i++)
+            g.Step(g.SupportId < 0 && g.SupportAt(new Cell(1,1)) > 0 ? Up : None);
+        Assert.AreEqual(2, g.HalfHearts);
+        Assert.AreEqual(g.Edge, g.Runner.X);
+        Assert.AreEqual(RoundState.Active, g.State);
+        g.Step(Left);
+        g.Step(Right);
+        Assert.AreEqual(1, g.HalfHearts);
+        Assert.AreEqual(g.Edge, g.Runner.X);
+        g.Step(Left);
+        g.Step(Right);
+        Assert.AreEqual(0, g.HalfHearts);
+        Assert.AreEqual(RoundState.Death, g.State);
+        Assert.IsEmpty(g.Pieces);
+        var replay = Replay.Parse(g.Recording.ToString());
+        var copy = replay.CreateGame();
+        foreach (Buttons input in replay.Inputs()) copy.Step(input);
+        Assert.AreEqual(RoundState.Death, copy.State);
+        Assert.AreEqual(0, copy.HalfHearts);
+    }
+
+    [Test]
+    public void AwardsArriveOnceAtThreeSixAndNineAndStopAtEightHearts()
+    {
+        var g = new GridSimulation(0, arcade: true);
+        Assert.AreEqual(3, g.NextHeartStage);
+        for (int stage = 1; stage <= 12; stage++)
+        {
+            foreach (Buttons b in g.StageRoute) g.Step(b);
+            int hearts = stage < 3 ? 2 : stage < 6 ? 3 : stage < 9 ? 5 : 8;
+            Assert.AreEqual(hearts, g.HeartSlots);
+            Assert.AreEqual(2 * hearts, g.HalfHearts);
+            Assert.AreEqual(stage < 3 ? 3 : stage < 6 ? 6 : stage < 9 ? 9 : 0, g.NextHeartStage);
+            Assert.IsFalse(g.HasSecondChance);
+        }
+    }
+
+    [Test]
+    public void OldArcadeTracesRetainTheOriginalBoundaryRules()
+    {
+        var fresh = new GridSimulation(0, arcade: true);
+        fresh.Step(Left);
+        fresh.Step(Right);
+        Assert.AreEqual(3, fresh.HalfHearts);
+        string trace = fresh.Recording.ToString().Replace("Overlap 8 ", "Overlap 7 ");
+        var replay = Replay.Parse(trace);
+        var old = replay.CreateGame();
+        foreach (var b in replay.Inputs()) old.Step(b);
+        Assert.IsFalse(old.UsesHearts);
+        Assert.AreEqual(old.Edge - 1, old.Runner.X);
+        Assert.AreEqual(trace, old.Recording.ToString());
+        var practice = new GridSimulation(0, tutorial: true, arcade: true);
+        Assert.IsFalse(practice.UsesHearts);
+        Assert.AreEqual(0, practice.HeartSlots);
+    }
+
+    [Test]
     public void PracticeKeepsTheShooterVisibleAndEveryLandingInReach()
     {
         var g = new GridSimulation(14, tutorial: true, arcade: true);

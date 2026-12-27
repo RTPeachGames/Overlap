@@ -118,7 +118,7 @@ public sealed partial class ArcadeCanvas
         if (k?.f11Key.wasPressedThisFrame==true) DisplayMode();
         int stage = title ? 0 : game.Finished ? board.Run?.Result.StagesCleared ?? 0 : game.Streak;
         if (!title && (board.Transition == Change.LevelStart || board.Transition == Change.TrialComplete)
-            && board.TransitionProgress < .35f) stage--;
+            && board.TransitionProgress*TetrisRoot.HandoffSeconds < ScratchAt) stage--;
         World(Mathf.Max(0,stage),title);
         if (title)
         {
