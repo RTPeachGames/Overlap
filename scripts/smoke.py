@@ -64,13 +64,7 @@ def gameplay_checks(editor, project, out):
             raise SystemExit(f"Missing board capture {name}")
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--rive", action="store_true",
-                        help="include the pinned Rive runtime in the disposable copy")
-    parser.add_argument("--check", action="store_true", help="only check package pins and Editor version")
-    parser.add_argument("--gameplay", action="store_true", help="also run Edit Mode and graphics-backed Play Mode")
-    args = parser.parse_args()
+def checked_editor():
     check_packages()
     version = (PROJECT / "ProjectSettings/ProjectVersion.txt").read_text().splitlines()[0].split()[1]
     editor = os.environ.get("U") or f"/Applications/Unity/Hub/Editor/{version}/Unity.app/Contents/MacOS/Unity"
@@ -80,15 +74,31 @@ def main():
     if actual != version:
         raise SystemExit(f"Expected Unity {version}, got {actual}")
     print(f"Unity {version}")
-    if args.check:
-        return
+    return Path(editor).resolve()
 
+
+def copy_project(prefix):
     (ROOT / "Temp").mkdir(exist_ok=True)
-    out = Path(tempfile.mkdtemp(prefix="smoke-", dir=ROOT / "Temp"))
+    out = Path(tempfile.mkdtemp(prefix=prefix, dir=ROOT / "Temp"))
     project = out / "Overlap"
     print(f"Evidence and project copy in {out.relative_to(ROOT)}", flush=True)
     for folder in ("Assets", "Packages", "ProjectSettings"):
         shutil.copytree(PROJECT / folder, project / folder)
+    return out, project
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--rive", action="store_true",
+                        help="include the pinned Rive runtime in the disposable copy")
+    parser.add_argument("--check", action="store_true", help="only check package pins and Editor version")
+    parser.add_argument("--gameplay", action="store_true", help="also run Edit Mode and graphics-backed Play Mode")
+    args = parser.parse_args()
+    editor = checked_editor()
+    if args.check:
+        return
+
+    out, project = copy_project("smoke-")
     if args.rive:
         manifest = project / "Packages/manifest.json"
         data = json.loads(manifest.read_text())

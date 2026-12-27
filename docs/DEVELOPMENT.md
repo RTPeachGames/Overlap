@@ -36,6 +36,27 @@ The manifest and UPM lock pin Pipeline 1.2.0, Test Framework 1.9.0, URP 17.7.0 a
 
 For deterministic seed sweeps, licensed CI, camera captures and the required paired playtest, see [gameplay QA](GAMEPLAY-QA.md). Run `python3 scripts/smoke.py --gameplay` for both Unity suites after smoke.
 
+## Local Web player (GH-17)
+
+Use the licensed macOS Editor above with **Web Build Support** for 6000.7.1f1. Run from the repository root with Python 3.9+. Set `U` to the Editor executable if Hub is installed elsewhere.
+
+```sh
+python3 scripts/web.py check
+python3 scripts/web.py build
+```
+
+Run the exact `python3 scripts/web.py serve Temp/web-…/Web` command printed on success. Open its **http://127.0.0.1** URL in a desktop browser. The port is chosen automatically or you can append `--port 8080`. Keep the terminal open and stop with Ctrl-C. Opening the HTML directly skips the HTTP headers.
+
+Each build copies only Assets, Packages and ProjectSettings into a new ignored `Temp/web-*/Overlap`. Unity's `-buildTarget WebGL -build` uses the enabled scenes in order (Opening Screen → Tutorial → Game → End screen). The Mac project's target and packages stay in place. Check the adjacent `build.log` for import, licensing, compiler and build errors. Keep the whole run directory local through review.
+
+**Lead playtest**
+
+1. In Network, verify 200 responses for the loader and framework (`application/javascript`), data (`application/octet-stream`) and Wasm (`application/wasm`). Expect `Content-Encoding` of `gzip` for `.gz`, `br` for `.br` and none for plain files. The server follows Unity's suffixes with Decompression Fallback off. If decoding fails, record the browser, filename and headers.
+2. Confirm the arcade title appears. Click the canvas to focus and allow audio. Use Space for the guide and Space again to skip, or Enter at the title for Game. Move the runner with arrows, aim with W/S and shoot with A/D. Listen for music and action cues after the gesture.
+3. Use P to pause and resume. Check that the board stops and controls and audio recover. Try Escape in windowed mode because the browser may reserve it in fullscreen. Record console errors and any input or audio limitations. Repeat the play check in the existing macOS player.
+
+For offline tooling tests run `python3 scripts/test_web.py -v`. These simulate Unity and HTTP requests without starting an Editor or listening on a port. A real build and browser playtest are separate checks. This experiment is local only.
+
 ## Live Editor
 
 Set `OUT="$PWD/Temp/smoke-XXXXXXXX"` with the directory name printed by the smoke command. Use the same terminal for these steps. Target only your disposable copy. The graphics-backed batch Editor has no native UI. Leave out both `-quit` and `-nographics`. Keep the CLI connection local.
