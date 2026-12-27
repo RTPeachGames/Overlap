@@ -1,18 +1,17 @@
 using System;
+using Overlap.Controls;
 using Overlap.Simulation;
 using UnityEngine;
 
 public class TetrisRoot : MonoBehaviour
 {
-    private const Buttons RunnerKeys = Buttons.Left | Buttons.Right | Buttons.Up | Buttons.Down;
-    private const Buttons ShotKeys = Buttons.FireLeft | Buttons.FireRight;
+    private LocalControls controls;
     private FrogPlayer runner;
     private Player2 shooter;
     private BlockSpawner spawner;
     private GridSimulation game;
     private Vector3 origin;
     private double elapsed;
-    private Buttons input;
 
     public Replay Recording => game.Recording;
     public static Replay LastRecording { get; private set; }
@@ -20,8 +19,10 @@ public class TetrisRoot : MonoBehaviour
     private void Start()
     {
         var manager = GameManager.Instance;
-        runner = manager.GetComponentInChildren<FrogPlayer>();
-        shooter = manager.GetComponentInChildren<Player2>();
+        var players = PlayersManager.Instance;
+        controls = players.Controls;
+        runner = players.Runner;
+        shooter = players.Shooter;
         spawner = GetComponentInChildren<BlockSpawner>();
         spawner.Initialize(GetComponentInChildren<ObjectPooling>(), shooter.ShotSprite);
         game = new GridSimulation(unchecked((uint)Environment.TickCount), spawner.inTutorial);
@@ -35,21 +36,21 @@ public class TetrisRoot : MonoBehaviour
         if (game != null) LastRecording = Recording;
     }
 
-    private void Update()
+    // Process after GameManager.Update so Escape wins over a tick in the same frame.
+    private void LateUpdate()
     {
-        if (game.Finished || Time.timeScale == 0) return;
+        if (game.Finished) return;
+        if (Time.timeScale == 0)
+        {
+            controls.Clear();
+            return;
+        }
 
-        // Retain the first runner press and both vertical shooter flags across render frames.
-        if ((input & RunnerKeys) == 0) input |= runner.ReadInput();
-        Buttons shooterInput = shooter.ReadInput();
-        if ((input & ShotKeys) != 0) shooterInput &= ~ShotKeys;
-        input |= shooterInput;
         elapsed += Time.deltaTime;
         while (elapsed >= GridSimulation.TickSeconds && !game.Finished)
         {
             elapsed -= GridSimulation.TickSeconds;
-            Advance(input);
-            input = Buttons.None;
+            Advance(controls.ReadNext(game, Time.realtimeSinceStartupAsDouble));
         }
     }
 
@@ -76,6 +77,7 @@ public class TetrisRoot : MonoBehaviour
     {
         runner.transform.position = origin + new Vector3(game.Runner.X, game.Runner.Y);
         shooter.transform.position = origin + new Vector3(game.Shooter.X, game.Shooter.Y);
+        shooter.ShowCooldown(game.CooldownRemaining);
         spawner.Draw(game.Pieces, origin);
     }
 }

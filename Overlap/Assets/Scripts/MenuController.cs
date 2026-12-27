@@ -43,6 +43,7 @@ public class MenuController : MonoBehaviour
 
    public void Pause()
    {
+      if (PlayersManager.Instance) PlayersManager.Instance.Controls.Clear();
       if (pause)
       {
          // GameManager.Instance.AudioSources["game"].Play();
@@ -55,7 +56,7 @@ public class MenuController : MonoBehaviour
          Time.timeScale = 0;
          pause = true;
       }
-      PauseImage.enabled = !PauseImage.enabled;
+      if (PauseImage) PauseImage.enabled = !PauseImage.enabled;
    }
 
    public void UpdateMenu()

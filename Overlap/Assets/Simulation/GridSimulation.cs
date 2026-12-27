@@ -41,6 +41,7 @@ namespace Overlap.Simulation
         };
         public const int DeathRow = -4, GoalRow = 16, SpawnRow = 19;
         public const double TickSeconds = 0.1;
+        public const int ShooterPeriod = 2, CooldownTicks = 10;
         private const int PiecePeriod = 7;
         private const Buttons Fire = Buttons.FireLeft | Buttons.FireRight;
 
@@ -48,7 +49,9 @@ namespace Overlap.Simulation
         private readonly List<GridEvent> events = new List<GridEvent>();
         private uint random;
         private int lastId, lastFire, levelStart;
-        private Buttons pending;
+        public bool ShooterActsNext => (Tick + 1) % ShooterPeriod == 0;
+        public int CooldownRemaining => Math.Max(0, lastFire + CooldownTicks - Tick);
+        public bool CanFireNext => ShooterActsNext && CooldownRemaining <= 1;
 
         public Replay Recording { get; }
         public int Tick => Recording.Ticks;
@@ -89,7 +92,6 @@ namespace Overlap.Simulation
             Runner = new Cell(Edge, 0);
             SupportId = 0;
             Shooter = new Cell(-Edge, 11);
-            pending = Buttons.None;
         }
 
         public void Step(Buttons input = Buttons.None)
@@ -177,31 +179,26 @@ namespace Overlap.Simulation
 
         private void UpdateShooter(Buttons input)
         {
-            pending |= input & (Buttons.ShooterUp | Buttons.ShooterDown);
-            if ((input & Fire) != 0 && Tick - lastFire > 8)
-            {
-                pending |= input & Fire;
-                lastFire = Tick;
-            }
-            if (Tick % 2 != 0) return;
+            if (Tick % ShooterPeriod != 0) return;
 
-            int dy = ((pending & Buttons.ShooterUp) != 0 ? 1 : 0)
-                   - ((pending & Buttons.ShooterDown) != 0 ? 1 : 0);
-            if (dy != 0)
+            int dy = ((input & Buttons.ShooterUp) != 0 ? 1 : 0)
+                   - ((input & Buttons.ShooterDown) != 0 ? 1 : 0);
+            int row = Shooter.Y + dy;
+            if (dy != 0 && row > DeathRow && row <= GoalRow)
             {
                 Shooter += new Cell(0, dy);
                 Emit(Change.ShooterMove, Shooter);
             }
-            if ((pending & Fire) != 0)
+            if ((input & Fire) != 0 && CooldownRemaining == 0)
             {
-                bool right = (pending & Buttons.FireRight) != 0;
+                lastFire = Tick;
+                bool right = (input & Buttons.FireRight) != 0;
                 // The jam shoots from x + 6 even on the narrower tutorial board.
                 var muzzle = Shooter + new Cell(right ? 0 : 6 + 2 * Streak, 0);
                 var velocity = new Cell(right ? 1 : -1, 0);
                 Spawn(Preview, 0, muzzle + velocity, velocity);
                 Preview = (Shape)Next(5);
             }
-            pending = Buttons.None;
         }
 
         private void Spawn(Shape shape, int turns, Cell origin, Cell velocity)

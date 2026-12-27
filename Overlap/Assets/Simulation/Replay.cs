@@ -9,7 +9,7 @@ namespace Overlap.Simulation
     // One scene run. Omit idle ticks but keep duration, including trailing silence.
     public sealed class Replay
     {
-        public const int Version = 1;
+        public const int Version = 2;
         public uint Seed { get; }
         public bool Tutorial { get; }
         public int Ticks { get; private set; }

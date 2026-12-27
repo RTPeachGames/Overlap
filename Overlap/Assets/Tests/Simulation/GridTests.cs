@@ -19,9 +19,11 @@ public class GridTests
 
     private static Buttons Route(int tick, bool tutorial)
     {
-        int age = !tutorial && tick > 125 ? tick - 125 : tick;
+        // After the odd-tick swap, deliver shooter commands at the next even tick.
+        int age = !tutorial && tick > 125 ? tick - 126 : tick;
         Buttons input = age <= 22 ? ShooterDown : age % 10 == 4 ? ShooterUp : None;
         if (age >= 22 && age % 10 == 2) input |= FireLeft;
+        if (tick % 2 != 0) input = None;
         if (tutorial ? tick == 49 || tick == 160 : tick == 35 || tick == 119 || tick == 171)
             input |= Left;
         if ((tutorial ? TutorialRight : GameRight).Contains(tick)) input |= Right;
@@ -67,7 +69,7 @@ public class GridTests
     }
 
     [Test]
-    public void WinClearsBoardAndPendingActionsAndWidensBothSides()
+    public void WinClearsBoardAndWidensBothSides()
     {
         var game = PlayTo(124);
         game.Step(Up | ShooterUp | FireRight);
@@ -96,17 +98,34 @@ public class GridTests
     public void ShooterConsumesVerticalFlagsBeforeShotAndHonoursStrictCooldown()
     {
         var game = new GridSimulation(0);
-        for (int i = 1; i <= 8; i++) game.Step(FireLeft);
+        for (int i = 1; i <= 9; i++) game.Step(FireLeft);
         Assert.IsEmpty(game.Pieces);
-        game.Step(ShooterUp | FireRight | FireLeft);
-        game.Step(ShooterDown);
+        Assert.IsTrue(game.CanFireNext);
+        game.Step(ShooterUp | ShooterDown | FireRight | FireLeft);
         Piece shot = game.Pieces.Single();
         Assert.AreEqual(new Cell(-2, 11), shot.Origin);
         Assert.AreEqual(Shape.Row, shot.Shape);
-        for (int i = 11; i <= 17; i++) game.Step(FireLeft);
+        Assert.AreEqual(10, game.CooldownRemaining);
+        for (int i = 11; i <= 19; i++) game.Step(FireLeft);
         Assert.AreEqual(new Cell(-1, 11), game.Pieces.Single().Origin);
         game.Step(ShooterDown | FireLeft);
-        Assert.AreEqual(new Cell(2, 10), game.Pieces.Last().Origin);
+        Assert.AreEqual(new Cell(2, 10), game.Pieces.Single(p => p.Velocity.X == -1).Origin);
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void ShooterStopsAtPlayableRowsAndCanReverse(bool tutorial)
+    {
+        var game = new GridSimulation(0, tutorial);
+        for (int i = 0; i < 40; i++) game.Step(ShooterUp);
+        Assert.AreEqual(GridSimulation.GoalRow, game.Shooter.Y);
+        for (int i = 0; i < 50; i++) game.Step(ShooterDown);
+        Assert.AreEqual(GridSimulation.DeathRow + 1, game.Shooter.Y);
+        Assert.IsFalse(game.Events.Any(e => e.Kind == Change.ShooterMove));
+        game.Step(ShooterUp);
+        Assert.AreEqual(GridSimulation.DeathRow + 1, game.Shooter.Y);
+        game.Step(ShooterUp);
+        Assert.AreEqual(GridSimulation.DeathRow + 2, game.Shooter.Y);
     }
 
     [Test]
@@ -217,16 +236,16 @@ public class GridTests
         game.Step(Left);
         game.Step();
         game.Step();
-        Assert.AreEqual("Overlap 1 4294967295 1 3\n1 1\n", game.Recording.ToString());
+        Assert.AreEqual("Overlap 2 4294967295 1 3\n1 1\n", game.Recording.ToString());
         CollectionAssert.AreEqual(new[] { Left, None, None }, Replay.Parse(game.Recording.ToString()).Inputs());
     }
 
-    [TestCase("Overlap 2 0 0 2")]
-    [TestCase("Overlap 1 -1 1 2")]
-    [TestCase("Overlap 1 0 2 2")]
-    [TestCase("Overlap 1 0 0 2\n2 1\n2 4")]
-    [TestCase("Overlap 1 0 0 2\n3 1")]
-    [TestCase("Overlap 1 0 0 2\n1 256")]
+    [TestCase("Overlap 1 0 0 2")]
+    [TestCase("Overlap 2 -1 1 2")]
+    [TestCase("Overlap 2 0 2 2")]
+    [TestCase("Overlap 2 0 0 2\n2 1\n2 4")]
+    [TestCase("Overlap 2 0 0 2\n3 1")]
+    [TestCase("Overlap 2 0 0 2\n1 256")]
     public void InvalidReplaysFailBeforePlayback(string text)
     {
         Assert.Throws<FormatException>(() => Replay.Parse(text));

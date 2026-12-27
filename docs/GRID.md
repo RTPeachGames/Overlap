@@ -1,4 +1,4 @@
-# Overlap grid and replay v1
+# Overlap grid and replay v2
 
 The rules live in `Overlap/Assets/Simulation`. The assembly has no Unity references. One `GridSimulation` covers one Game or Tutorial scene, including level changes. The seed and role inputs determine the entire run. See the [jam trace](investigation/ARCHITECTURE.md) for the source measurements and [migration](investigation/MIGRATION.md) for the observed overlap.
 
@@ -9,7 +9,7 @@ In Play Mode, read `TetrisRoot.Recording.ToString()` on the live component. Afte
 ```csharp
 using Overlap.Simulation;
 
-var replay = Replay.Parse("Overlap 1 0 0 21\n9 64\n10 16\n");
+var replay = Replay.Parse("Overlap 2 0 0 21\n10 80\n");
 var game = new GridSimulation(replay.Seed, replay.Tutorial);
 foreach (var input in replay.Inputs())
 {
@@ -25,7 +25,30 @@ The example fires right on tick 10 after moving the shooter up. Tick 20 spawns a
 | Runner | Left 1, right 2, up 4, down 8 |
 | Shooter | Up 16, down 32, fire right 64 (A initially), fire left 128 (D initially) |
 
-Bits combine by OR. Recording occurs after keyboard mapping. Pause duration, scene navigation and physical key timing are outside the trace. Bump the version if changing these rules, the layout, PRNG or input encoding. The seed-zero routes in `Assets/Tests/Simulation/GridTests.cs` exercise two swaps and the tutorial goal.
+Bits combine by OR. Recording occurs after [device mapping and buffering](#local-controls). Version 2 rejects v1 recordings because shooter row limits, scheduling and cooldown changed. Pause duration, scene navigation and physical key timing are outside the trace. Bump the version if changing these rules, the layout, PRNG or input encoding. The seed-zero routes in `Assets/Tests/Simulation/GridTests.cs` exercise two swaps and the tutorial goal.
+
+## Local controls
+
+Keep Active Input Handling set to **Both**. The scene graphs and menu still use legacy keys. In Game and Tutorial, `Assets/Controls/LocalControls.cs` creates two Input System action maps. They share the keyboard. The first two gamepads in device order each join one map. Use the D-pad or left stick. A replacement takes the vacant spot without shifting the other pad. Swapping changes the roles of the maps and leaves their devices in place.
+
+| Physical controls | Initial role | After one win |
+| --- | --- | --- |
+| WASD or first pad | Shooter | Runner |
+| Arrows or second pad | Runner | Shooter |
+
+Runner directions step one cell. Shooter up/down changes rows. Left fires **right** from the left side and right fires **left** from the opposite side. The bar beside the shooter fills from empty to ready. The shooter can move and fire in the same tick.
+
+These timings are prototypes. Tune the constants in `Assets/Simulation` and recheck both replay routes.
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| `GridSimulation.TickSeconds` | 0.1 s | Maximum one runner step per tick. Also drives the board. |
+| `ShooterPeriod` | 2 ticks | One row change and one eligible shot on even ticks. |
+| `CooldownTicks` | 10 ticks | First shot and minimum gap of 1 s. Use a multiple of the shooter period. |
+| `ControlBuffer.RepeatDelayTicks` | 2 ticks | Wait after consuming a tap before repeating at each eligible tick. |
+| `RunnerWindow`, `RowWindow`, `FireWindow` | 250, 410, 250 ms | Maximum age of a queued tap in real time. Row taps can span two shooter turns. |
+
+Action callbacks retain press edges through release, even within one frame. The runner, rows and shots each consume their oldest fresh tap first. A blocked move uses its turn. Taps expire during long frames or cooldown. Holds keep repeating until released, with the most recently pressed direction taking precedence. Exact timestamp ties among overlapping presses choose left, right, up, down in that order for the runner, up before down for rows and fire right before fire left. Release then press counts as a new tap. Pause, resume, device changes and role swaps clear all three queues and held states. Release and press again to act.
 
 ## Tick order and boundaries
 
@@ -33,10 +56,10 @@ Grid X is relative to the board centre. Y is relative to the runner start. Both 
 
 1. Advance existing pieces in increasing ID order. Falling pieces move down on global multiples of seven. Shots move horizontally every seven ticks from their birth. Carry the rider exactly once with its selected piece. Retire a piece when all four units reach or pass its outgoing edge or the bottom. Pieces pass through each other without settling.
 2. Resolve a carried exit before input. Either side returns the runner to spawn and consumes its move. A bottom exit at row −4 resets the tutorial runner or ends Game. Death clears the board and streak. The existing camera shake and delayed reload run in Unity.
-3. Queue vertical shooter input and accept a shot only after more than eight ticks since the last acceptance or start. On even ticks apply vertical movement first (opposites cancel), then shoot the preview, preferring right on ties. The jam's first-frame translation becomes an immediate first cell. Preserve the original leftward muzzle offset of six plus twice the streak, including Tutorial. Shooter height remains unbounded.
+3. Only even ticks take shooter commands. Move first within rows −3 through 16 (above death through goal), then fire the preview if the cooldown allows. A raw replay mask with both vertical bits cancels movement and both firing bits prefer right. The jam's first-frame translation becomes an immediate first cell. Preserve the original leftward muzzle offset of six plus twice the streak, including Tutorial.
 4. Spawn at row 19 every 20 ticks in Game or 35 in Tutorial, relative to level start. New pieces wait for the next fall tick. Tutorial uses a vertical Row. The simulation owns one 32-bit random stream for the preview and spawns. No random calls come from views.
-5. Attempt one cardinal runner step with left, right, up, down priority. The Unity adapter retains the first press between ticks. Only occupied cells strictly between the edges and from −4 through 16 are candidates. Prefer the current support when present, then the oldest live ID. A blocked step leaves the ride intact. Check boundaries again after a step.
-6. Reaching row 16 ends Tutorial or starts the next Game level. Clear all pieces and queued shooter actions, reset actors and spawn clock, widen both edges by one, and swap the two roles. Keep the shot cooldown, preview, PRNG, IDs and global fall phase. Use the last authored lane group beyond the fifth layout to avoid an invalid lookup. Further progression and control tuning remain separate issues.
+5. Attempt one cardinal runner step with left, right, up, down priority. Only occupied cells strictly between the edges and from −4 through 16 are candidates. Prefer the current support when present, then the oldest live ID. A blocked step leaves the ride intact. Check boundaries again after a step.
+6. Reaching row 16 ends Tutorial or starts the next Game level. Clear all pieces and buffered actions, reset actors and spawn clock, widen both edges by one, and swap the two roles. Keep the shot cooldown, preview, PRNG, IDs and global fall phase. Use the last authored lane group beyond the fifth layout to avoid an invalid lookup.
 
 `TetrisRoot` accumulates scaled frame time and applies changes every tick. `BlockSpawner` maps IDs to pooled views and returns them only on despawn. The pool grows if exhausted. Each assignment resets the displayed shape, orientation and sprite. The old trigger scripts remain inert so scene and prefab references resolve. Actors never become children of a piece. The original pause/escape graphs and audio are outside the simulation.
 
@@ -47,6 +70,8 @@ Run the [smoke command](DEVELOPMENT.md#smoke-test), then use its disposable proj
 ```sh
 "$U" -batchmode -nographics -projectPath "$OUT/Overlap" -runTests -testPlatform EditMode \
   -testResults "$OUT/edit.xml" -logFile "$OUT/edit.log"
+"$U" -batchmode -projectPath "$OUT/Overlap" -runTests -testPlatform PlayMode \
+  -testResults "$OUT/play.xml" -logFile "$OUT/play.log"
 ```
 
-Check the XML for both `GridTests` and `OverlapSmoke`. In Game and Tutorial compare active unit centres against `Piece.Unit(0..3)` plus the world origin, including recycled shots and rotated Squares. Check the first and second swaps, blocked input, horizontal and vertical carry, edge return, death reload and tutorial goal. Test physical keys and the known Escape interaction separately.
+Check Edit Mode XML for `GridTests`, `ControlBufferTests` and `OverlapSmoke`. Play Mode runs `LocalControlsTests` and `SceneControlsTests` with a simulated keyboard and two gamepads. The scene tests call Pause and force the swap callback directly. In Game and Tutorial compare active unit centres against `Piece.Unit(0..3)` plus the world origin, including recycled shots and rotated Squares. Check the first and second swaps, blocked input, horizontal and vertical carry, edge return, death reload and tutorial goal. Test physical keys and the known Escape interaction separately.
