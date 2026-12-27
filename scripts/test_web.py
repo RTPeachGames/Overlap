@@ -14,7 +14,7 @@ import web
 def make_player(root):
     build = root / "Build"
     build.mkdir(parents=True)
-    (root / "index.html").write_bytes(b"index")
+    (root / "index.html").write_text('<head></head><body><div id="unity-fullscreen-container"></div></body>')
     (build / "Game.loader.js").write_bytes(b"loader")
     (build / "Game.framework.js.br").write_bytes(b"encoded framework")
     (build / "Game.data").write_bytes(b"data")
@@ -68,6 +68,17 @@ class WebTests(unittest.TestCase):
             web.build(editor)
         self.assertEqual(original.read_text(), "Scene order")
         self.assertEqual(len(list((self.root / "Temp").glob("web-*"))), 2)
+
+    def test_desktop_fit_preserves_fullscreen_and_does_not_duplicate_styles(self):
+        make_player(self.player)
+        web.fit_desktop_player(self.player)
+        web.fit_desktop_player(self.player)
+        page = (self.player / "index.html").read_text()
+        self.assertEqual(page.count('id="overlap-layout"'), 1)
+        self.assertIn("100vw", page)
+        self.assertIn("100dvh - 38px", page)
+        self.assertIn(":not(:fullscreen)", page)
+        self.assertIn("aspect-ratio: 8 / 5", page)
 
     def test_missing_module(self):
         with patch("smoke.checked_editor", return_value=self.root / "Unity.app/Contents/MacOS/Unity"):
@@ -142,7 +153,7 @@ class WebTests(unittest.TestCase):
                     self.assertIn(f"Content-Encoding: {encoding}".encode(), headers)
                 else:
                     self.assertNotIn(b"Content-Encoding", headers)
-        self.assertEqual(self.request("/")[1], b"index")
+        self.assertEqual(self.request("/")[1], (self.player / "index.html").read_bytes())
         headers, body = self.request("/Build/Game.wasm.gz", "HEAD")
         self.assertIn(b"Content-Encoding: gzip", headers)
         self.assertEqual(body, b"")

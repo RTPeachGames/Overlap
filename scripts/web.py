@@ -41,6 +41,32 @@ def check_player(root):
                          f"Check {root.parent / 'build.log'} and the Web template/compression settings.")
 
 
+def fit_desktop_player(root):
+    # Unity sets inline dimensions on the fullscreen wrapper. Reserve the
+    # 38-pixel footer and keep the whole board inside a narrow desktop panel.
+    index = root / "index.html"
+    page = index.read_text(encoding="utf-8")
+    if 'id="overlap-layout"' in page:
+        return
+    if "</head>" not in page or 'id="unity-fullscreen-container"' not in page:
+        raise SystemExit("Unexpected Unity Web template. Check the desktop canvas wrapper.")
+    style = """<style id="overlap-layout">
+      body { background: #0b0b26; color: #fffaee }
+      #unity-container.unity-desktop {
+        width: min(100vw, calc((100vh - 38px) * 1.6));
+        width: min(100vw, calc((100dvh - 38px) * 1.6));
+      }
+      .unity-desktop #unity-fullscreen-container:not(:fullscreen) {
+        width: 100% !important;
+        height: auto !important;
+        aspect-ratio: 8 / 5;
+      }
+      .unity-desktop #unity-footer { height: 38px }
+    </style>
+  """
+    index.write_text(page.replace("</head>", style + "</head>", 1), encoding="utf-8")
+
+
 def build(editor):
     out, project = smoke.copy_project("web-")
     player, log = out / "Web", out / "build.log"
@@ -55,6 +81,7 @@ def build(editor):
         raise SystemExit(f"Unity Web build exited {result.returncode}. Inspect {log} for "
                          "license, package, compiler or build errors.")
     check_player(player)
+    fit_desktop_player(player)
     print(f"python3 scripts/web.py serve {player.relative_to(smoke.ROOT)}")
 
 
