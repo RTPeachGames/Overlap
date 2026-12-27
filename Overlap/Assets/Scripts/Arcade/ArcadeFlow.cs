@@ -28,10 +28,15 @@ public sealed partial class ArcadeCanvas
         if (scene.name!="Opening Screen" && scene.name!="Tutorial" && scene.name!="Game") return;
         // The serialized opening delay, skip and raw-key audio graphs are superseded.
         TetrisRoot root=null;
+        AudioSource soundtrack=null;
         foreach (var obj in scene.GetRootGameObjects())
         {
             foreach (var m in obj.GetComponentsInChildren<Unity.VisualScripting.ScriptMachine>(true)) m.enabled=false;
-            foreach (var source in obj.GetComponentsInChildren<AudioSource>(true)) source.Stop();
+            foreach (var source in obj.GetComponentsInChildren<AudioSource>(true))
+            {
+                source.Stop();
+                if (source.loop && source.clip) soundtrack=source;
+            }
             if (!root) root=obj.GetComponentInChildren<TetrisRoot>();
         }
         var layer=new GameObject("Arcade",typeof(RectTransform),typeof(Canvas));
@@ -47,6 +52,8 @@ public sealed partial class ArcadeCanvas
         view.body=Resources.Load<Font>("Barlow/Barlow-Bold");
         view.display=Resources.Load<Font>("Barlow/Barlow-BlackItalic");
         view.sound=layer.AddComponent<ArcadeSound>();
+        // The player reports a distinct load mode at boot. Only additive scenes own a local loop.
+        view.sound.UseSoundtrack(soundtrack,mode!=LoadSceneMode.Additive);
 #if UNITY_WEBGL && !UNITY_EDITOR
         Debug.Log($"Overlap Web loaded {scene.name} at {Screen.width} x {Screen.height}");
 #endif

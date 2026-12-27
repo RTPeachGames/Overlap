@@ -76,6 +76,33 @@ public class SceneControlsTests : InputTestFixture
     }
 
     [UnityTest]
+    public IEnumerator OpeningAndGameUseOnlyTheJamLoopAtItsOriginalVolume()
+    {
+        foreach (string name in new[] { "Opening Screen", "Game" })
+        {
+            yield return SceneManager.LoadSceneAsync(name, LoadSceneMode.Additive);
+            scene = SceneManager.GetSceneByName(name);
+            yield return null;
+            var sources = scene.GetRootGameObjects()
+                .SelectMany(obj => obj.GetComponentsInChildren<AudioSource>(true)).ToArray();
+            var original = sources.Single(s => s.loop && s.gameObject.name == "Game");
+            var player = sources.Single(s => s.loop && s.isPlaying);
+            Assert.AreEqual("game-music-7408", player.clip.name);
+            Assert.AreSame(original.clip, player.clip);
+            Assert.AreEqual(original.volume, player.volume);
+            Assert.IsFalse(original.isPlaying);
+            var controller = player.GetComponent("ArcadeSound");
+            var toggle = controller.GetType().GetMethod("ToggleMusic");
+            bool muted = player.mute;
+            toggle.Invoke(controller, null);
+            Assert.AreEqual(!muted, player.mute);
+            toggle.Invoke(controller, null);
+            Assert.AreEqual(muted, player.mute);
+            yield return SceneManager.UnloadSceneAsync(scene);
+        }
+    }
+
+    [UnityTest]
     public IEnumerator ArcadeArrowsStepImmediatelyAndEscapeFreezesThePlayerAndAudio()
     {
         var keyboard = InputSystem.AddDevice<Keyboard>();
