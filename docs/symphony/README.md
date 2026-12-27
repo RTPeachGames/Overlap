@@ -1,6 +1,6 @@
 # Overlap Symphony — local overnight workflow
 
-Adapted from the existing PuzzleMaker Symphony installation (OpenAI Symphony v0.0.3 on Apple Silicon). The Overlap queue is separate, and the original jam branches remain untouched. This configuration has not been run on the target Mac yet.
+Adapted from the existing PuzzleMaker Symphony installation (OpenAI Symphony v0.0.3 on Apple Silicon). The Overlap queue is separate, and the original jam branches remain untouched. For results on this Mac see [the integration ledger](LEDGER.md).
 
 ## Start here
 
