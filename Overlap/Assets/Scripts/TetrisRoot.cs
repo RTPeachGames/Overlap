@@ -5,6 +5,12 @@ using UnityEngine;
 
 public class TetrisRoot : MonoBehaviour
 {
+    [Header("Shared Focus (Game, 10 ticks per second)")]
+    [SerializeField, Min(1)] private int focusCapacity = FocusSettings.Default.Capacity;
+    [SerializeField, Min(1)] private int focusDurationTicks = FocusSettings.Default.DurationTicks;
+    [SerializeField, Range(1, 99)] private int focusSpeedPercent = FocusSettings.Default.SpeedPercent;
+    [SerializeField, Min(1)] private int focusRechargeTicks = FocusSettings.Default.RechargeTicks;
+
     private LocalControls controls;
     private FrogPlayer runner;
     private Player2 shooter;
@@ -28,7 +34,8 @@ public class TetrisRoot : MonoBehaviour
         shooter = players.Shooter;
         spawner = GetComponentInChildren<BlockSpawner>();
         spawner.Initialize(GetComponentInChildren<ObjectPooling>(), shooter.ShotSprite);
-        game = new GridSimulation(unchecked((uint)Environment.TickCount), spawner.inTutorial);
+        var focus = new FocusSettings(focusCapacity, focusDurationTicks, focusSpeedPercent, focusRechargeTicks);
+        game = new GridSimulation(unchecked((uint)Environment.TickCount), spawner.inTutorial, focus);
         origin = new Vector3((runner.Spawn.x + shooter.Spawn.x) / 2, runner.Spawn.y, runner.Spawn.z);
         manager.menu.SetBlockImage((int)game.Preview);
         if (!game.Tutorial) knots = gameObject.AddComponent<TimeKnotView>();
@@ -127,6 +134,7 @@ public class TetrisRoot : MonoBehaviour
         runner.transform.position = origin + new Vector3(game.Runner.X, game.Runner.Y);
         shooter.transform.position = origin + new Vector3(game.Shooter.X, game.Shooter.Y);
         shooter.ShowCooldown(game.CooldownRemaining);
+        if (!game.Tutorial) GameManager.Instance.menu.ShowFocus(game.Focus);
         spawner.Draw(game.Pieces, origin);
         if (knots) knots.Draw(game, origin, GameManager.Instance.menu);
     }

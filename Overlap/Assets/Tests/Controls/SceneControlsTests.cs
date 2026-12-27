@@ -97,6 +97,42 @@ public class SceneControlsTests : InputTestFixture
     }
 
     [UnityTest]
+    public IEnumerator FocusShowsSharedStockAndCountsRealTimeAcrossPause()
+    {
+        yield return SceneManager.LoadSceneAsync("Game", LoadSceneMode.Additive);
+        scene = SceneManager.GetSceneByName("Game");
+        yield return null;
+        var root = GameObject.Find("TetrisRoot").GetComponent("TetrisRoot");
+        var run = (RunScore)root.GetType().GetProperty("Run").GetValue(root);
+        var game = (GridSimulation)root.GetType().GetProperty("Game").GetValue(root);
+        var label = GameObject.Find("SharedFocus").GetComponent("TextMeshProUGUI");
+        string Text() => (string)label.GetType().GetProperty("text").GetValue(label);
+        var menu = GameObject.Find("Menu");
+        StringAssert.Contains("FOCUS   2/2", Text());
+        root.SendMessage("Advance", Buttons.Focus);
+        StringAssert.Contains("FOCUS   1/2", Text());
+        StringAssert.Contains("Board 50%", Text());
+        Assert.AreEqual(1, Time.timeScale);
+        double start = Time.unscaledTimeAsDouble;
+        long before = run.Result.ElapsedMs;
+        yield return new WaitForSecondsRealtime(0.35f);
+        menu.SendMessage("Pause");
+        Assert.AreEqual((Time.unscaledTimeAsDouble - start) * 1000, run.Result.ElapsedMs - before, 1);
+        int remaining = game.Focus.ActiveTicks;
+        Assert.That(remaining, Is.InRange(1, 29));
+        long paused = run.Result.ElapsedMs;
+        yield return new WaitForSecondsRealtime(0.2f);
+        Assert.AreEqual(remaining, game.Focus.ActiveTicks);
+        Assert.AreEqual(paused, run.Result.ElapsedMs);
+        menu.SendMessage("Pause");
+        for (int i = 0; i < remaining; i++) root.SendMessage("Advance", Buttons.None);
+        StringAssert.Contains("Next +1", Text());
+        Canvas.ForceUpdateCanvases();
+        Assert.IsFalse((bool)label.GetType().GetProperty("isTextOverflowing").GetValue(label));
+        TestContext.WriteLine(game.Recording.ToString());
+    }
+
+    [UnityTest]
     public IEnumerator RunClockIgnoresBoardSpeedAndFreezesOnPauseAndDeath()
     {
         yield return SceneManager.LoadSceneAsync("Game", LoadSceneMode.Additive);

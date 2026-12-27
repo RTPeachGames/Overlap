@@ -37,6 +37,43 @@ public class LocalControlsTests : InputTestFixture
     }
 
     [Test]
+    public void FocusCombinesBothSeatsWithoutRepeatingOrDisplacingMovement()
+    {
+        Step();
+        InputSystem.QueueStateEvent(keys, new KeyboardState(Key.W, Key.LeftArrow, Key.Q, Key.RightShift));
+        InputSystem.Update();
+        Assert.AreEqual(Focus | ShooterUp | Left, Step());
+        Assert.AreEqual(1, game.Focus.Charges);
+        for (int i = 0; i < 32; i++) Assert.AreEqual(None, Step() & Focus);
+        Assert.AreEqual(1, game.Focus.Charges);
+        InputSystem.QueueStateEvent(keys, new KeyboardState());
+        InputSystem.Update();
+
+        controls.SetRoles(true);
+        Press(first.buttonSouth);
+        Release(first.buttonSouth);
+        Press(second.buttonSouth);
+        Assert.AreEqual(Focus, Step());
+        Assert.Zero(game.Focus.Charges);
+        Assert.AreEqual(None, Step());
+        Release(second.buttonSouth);
+        Press(keys.rightShiftKey);
+        Assert.AreEqual(Focus, Step());
+        Release(keys.rightShiftKey);
+        Press(keys.qKey);
+        Assert.AreEqual(Focus, Step());
+        Release(keys.qKey);
+        Press(first.buttonSouth);
+        Assert.AreEqual(Focus, Step());
+        Press(second.buttonSouth);
+        controls.SetRoles(false);
+        Assert.AreEqual(None, Step());
+        Release(second.buttonSouth);
+        Press(second.buttonSouth);
+        Assert.AreEqual(Focus, Step());
+    }
+
+    [Test]
     public void SharedKeyboardKeepsSubFrameTapsAndChangesRolesTwice()
     {
         for (int i = 0; i < 9; i++) Step();

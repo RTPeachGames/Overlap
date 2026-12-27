@@ -11,6 +11,7 @@ public class MenuController : MonoBehaviour
    private int currentImage;
    private TextMeshProUGUI timer;
    private TextMeshProUGUI knotLabel;
+   private TextMeshProUGUI focusLabel;
    private bool knotPreview;
    private float bonusUntil;
    private long shownTenth = -1, shownBonus, shownPenalty;
@@ -51,6 +52,13 @@ public class MenuController : MonoBehaviour
       knotLabel.rectTransform.anchorMax = new Vector2(0.975f, 0.60f);
       knotLabel.rectTransform.offsetMin = knotLabel.rectTransform.offsetMax = Vector2.zero;
       knotLabel.color = new Color32(255, 215, 116, 255);
+
+      focusLabel = Instantiate(timer, transform);
+      focusLabel.name = "SharedFocus";
+      focusLabel.OnPreRenderText += SupplyLegacyFontScale;
+      focusLabel.rectTransform.anchorMin = new Vector2(0.735f, 0.34f);
+      focusLabel.rectTransform.anchorMax = new Vector2(0.975f, 0.51f);
+      focusLabel.rectTransform.offsetMin = focusLabel.rectTransform.offsetMax = Vector2.zero;
    }
 
    private void OnDestroy()
@@ -58,6 +66,7 @@ public class MenuController : MonoBehaviour
       if (streaksText) streaksText.OnPreRenderText -= SupplyLegacyFontScale;
       if (timer) timer.OnPreRenderText -= SupplyLegacyFontScale;
       if (knotLabel) knotLabel.OnPreRenderText -= SupplyLegacyFontScale;
+      if (focusLabel) focusLabel.OnPreRenderText -= SupplyLegacyFontScale;
    }
 
    // The jam TMP_SDF shader reads TEXCOORD1.y. uGUI 2.7 writes the signed
@@ -110,6 +119,16 @@ public class MenuController : MonoBehaviour
    private static string Seconds(long ms) =>
       System.FormattableString.Invariant($"{ms / 1000.0:+0.###;-0.###;0}s");
 
+   public void ShowFocus(SharedFocus focus)
+   {
+      var settings = focus.Settings;
+      bool active = focus.ActiveTicks > 0;
+      string status = active
+         ? $"<color=#96FFE0>Board {settings.SpeedPercent}%   {focus.ActiveTicks * GridSimulation.TickSeconds:0.0}s</color>"
+         : focus.UntilCharge > 0 ? $"Next +1   {focus.UntilCharge * GridSimulation.TickSeconds:0.0}s" : "Ready";
+      focusLabel.text = $"FOCUS   {focus.Charges}/{settings.Capacity}\n{status}\n<size=75%>Q / R Shift / Pad South</size>";
+   }
+
    public void ShowKnotPreview(bool available)
    {
       if (knotPreview == available && bonusUntil == 0) return;
@@ -142,6 +161,7 @@ public class MenuController : MonoBehaviour
 
    public void ShowResults(RunResult score)
    {
+      focusLabel.enabled = false;
       knotLabel.enabled = false;
       streaksText.enabled = false;
       var panel = new GameObject("RunResults", typeof(RectTransform), typeof(UnityEngine.UI.Image))

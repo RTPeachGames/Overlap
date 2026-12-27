@@ -24,6 +24,8 @@ namespace Overlap.Controls
             Bind(arrows, "downArrow", "down", Buttons.Down, Buttons.ShooterDown);
             Bind(arrows, "leftArrow", "left", Buttons.Left, Buttons.FireRight);
             Bind(arrows, "rightArrow", "right", Buttons.Right, Buttons.FireLeft);
+            BindFocus(wasd, "q");
+            BindFocus(arrows, "rightShift");
             AssignDevices();
             wasd.Enable();
             arrows.Enable();
@@ -38,6 +40,13 @@ namespace Overlap.Controls
             Buttons RoleButton() => map == (Swapped ? wasd : arrows) ? runner : shooter;
             action.performed += context => buffer.Press(RoleButton(), context.time);
             action.canceled += _ => buffer.Release(RoleButton());
+        }
+
+        private void BindFocus(InputActionMap map, string key)
+        {
+            var action = map.AddAction("Focus", InputActionType.Button, "<Keyboard>/" + key);
+            action.AddBinding("<Gamepad>/buttonSouth");
+            action.performed += context => buffer.Press(Buttons.Focus, context.time);
         }
 
         private void DeviceChanged(InputDevice device, InputDeviceChange change)

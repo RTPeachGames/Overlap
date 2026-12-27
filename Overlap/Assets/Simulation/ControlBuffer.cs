@@ -11,6 +11,7 @@ namespace Overlap.Simulation
         private readonly Channel runner = new Channel(RunnerWindow);
         private readonly Channel row = new Channel(RowWindow);
         private readonly Channel fire = new Channel(FireWindow);
+        private double? focusPress;
 
         private Channel For(Buttons button)
         {
@@ -19,8 +20,17 @@ namespace Overlap.Simulation
             return runner;
         }
 
-        public void Press(Buttons button, double time) => For(button).Press(button, time);
-        public void Release(Buttons button) => For(button).Release(button);
+        public void Press(Buttons button, double time)
+        {
+            // Both seats share one press edge per tick. No hold repeat or backlog.
+            if (button == Buttons.Focus) focusPress = time;
+            else For(button).Press(button, time);
+        }
+
+        public void Release(Buttons button)
+        {
+            if (button != Buttons.Focus) For(button).Release(button);
+        }
 
         public Buttons ReadNext(GridSimulation game, double now)
         {
@@ -28,6 +38,9 @@ namespace Overlap.Simulation
             Buttons result = runner.Take(tick, now);
             if (game.ShooterActsNext) result |= row.Take(tick, now);
             if (game.CanFireNext) result |= fire.Take(tick, now);
+            if (!game.Tutorial && focusPress.HasValue && now - focusPress.Value <= RunnerWindow)
+                result |= Buttons.Focus;
+            focusPress = null;
             return result;
         }
 
@@ -36,6 +49,7 @@ namespace Overlap.Simulation
             runner.Clear();
             row.Clear();
             fire.Clear();
+            focusPress = null;
         }
 
         private sealed class Channel

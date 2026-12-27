@@ -64,7 +64,7 @@ public class GridTests
         string text = PlayTo(duration, tutorial).Recording.ToString();
         Replay replay = Replay.Parse(text.Replace("\n", "\r\n"));
         var original = new GridSimulation(0, tutorial);
-        var copy = new GridSimulation(replay.Seed, replay.Tutorial);
+        var copy = new GridSimulation(replay.Seed, replay.Tutorial, replay.Focus);
         foreach (Buttons input in replay.Inputs())
         {
             original.Step(Route(original.Tick + 1, tutorial));
@@ -165,6 +165,29 @@ public class GridTests
         Assert.AreEqual(0, game.Streak);
         Assert.IsFalse(game.RolesSwapped);
         Assert.AreEqual(tick, game.Tick);
+    }
+
+    [Test]
+    public void FocusSurvivesGoalAndPauseWithoutGrantingAnotherCharge()
+    {
+        var game = PlayTo(124);
+        game.Step(Up | Focus);
+        Assert.IsTrue(game.RolesSwapped);
+        Assert.AreEqual(RoundState.Ready, game.State);
+        game.SetPaused(true);
+        game.Step(Focus);
+        game.SetPaused(false);
+        Assert.AreEqual(RoundState.Ready, game.State);
+        Assert.AreEqual(30, game.Focus.ActiveTicks);
+        Assert.AreEqual(1, game.Focus.Charges);
+        game.Step(Focus | ShooterDown);
+        Assert.AreEqual(29, game.Focus.ActiveTicks);
+        Assert.AreEqual(10, game.Shooter.Y);
+        Assert.AreEqual(1, game.Focus.Charges);
+        while (game.Tick < 159) game.Step();
+        Assert.IsEmpty(game.Pieces);
+        game.Step();
+        Assert.IsTrue(game.Pieces.Single().Knot.HasValue);
     }
 
     [Test]
@@ -452,17 +475,20 @@ public class GridTests
         game.Step(Left);
         game.Step();
         game.Step();
-        Assert.AreEqual("Overlap 3 4294967295 1 3\n1 1\n", game.Recording.ToString());
+        Assert.AreEqual("Overlap 4 4294967295 1 3 2 30 50 150\n1 1\n", game.Recording.ToString());
         CollectionAssert.AreEqual(new[] { Left, None, None }, Replay.Parse(game.Recording.ToString()).Inputs());
     }
 
     [TestCase("Overlap 1 0 0 2")]
     [TestCase("Overlap 2 0 0 2")]
-    [TestCase("Overlap 3 -1 1 2")]
-    [TestCase("Overlap 3 0 2 2")]
-    [TestCase("Overlap 3 0 0 2\n2 1\n2 4")]
-    [TestCase("Overlap 3 0 0 2\n3 1")]
-    [TestCase("Overlap 3 0 0 2\n1 256")]
+    [TestCase("Overlap 3 0 0 2")]
+    [TestCase("Overlap 4 -1 1 2 2 30 50 150")]
+    [TestCase("Overlap 4 0 2 2 2 30 50 150")]
+    [TestCase("Overlap 4 0 0 2 2 30 50 150\n2 1\n2 4")]
+    [TestCase("Overlap 4 0 0 2 2 30 50 150\n3 1")]
+    [TestCase("Overlap 4 0 0 2 2 30 50 150\n1 512")]
+    [TestCase("Overlap 4 0 0 2 2 30 100 150")]
+    [TestCase("Overlap 4 0 0 2 2 30 50 0")]
     public void InvalidReplaysFailBeforePlayback(string text)
     {
         Assert.Throws<FormatException>(() => Replay.Parse(text));

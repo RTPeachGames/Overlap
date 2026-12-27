@@ -9,17 +9,19 @@ namespace Overlap.Simulation
     // One scene run. Omit idle ticks but keep duration, including trailing silence.
     public sealed class Replay
     {
-        public const int Version = 3;
+        public const int Version = 4;
         public uint Seed { get; }
         public bool Tutorial { get; }
+        public FocusSettings Focus { get; }
         public int Ticks { get; private set; }
 
         private readonly List<(int tick, Buttons input)> inputs = new List<(int, Buttons)>();
 
-        internal Replay(uint seed, bool tutorial)
+        internal Replay(uint seed, bool tutorial, FocusSettings focus)
         {
             Seed = seed;
             Tutorial = tutorial;
+            Focus = focus;
         }
 
         internal void Append(Buttons input)
@@ -32,9 +34,10 @@ namespace Overlap.Simulation
         {
             var text = new StringBuilder();
             int mode = Tutorial ? 1 : 0;
-            text.Append(FormattableString.Invariant($"Overlap {Version} {Seed} {mode} {Ticks}\n"));
+            text.Append(FormattableString.Invariant($"Overlap {Version} {Seed} {mode} {Ticks} "));
+            text.Append(FormattableString.Invariant($"{Focus.Capacity} {Focus.DurationTicks} {Focus.SpeedPercent} {Focus.RechargeTicks}\n"));
             foreach (var item in inputs)
-                text.Append(FormattableString.Invariant($"{item.tick} {(byte)item.input}\n"));
+                text.Append(FormattableString.Invariant($"{item.tick} {(ushort)item.input}\n"));
             return text.ToString();
         }
 
@@ -42,11 +45,13 @@ namespace Overlap.Simulation
         {
             using var reader = new StringReader(text);
             string[] header = (reader.ReadLine() ?? "").Split(' ');
-            if (header.Length != 5 || header[0] != "Overlap" || Number(header[1]) != Version ||
+            if (header.Length != 9 || header[0] != "Overlap" || Number(header[1]) != Version ||
                 Number(header[3]) > 1 || Number(header[4]) > int.MaxValue)
                 throw new FormatException("Invalid or incompatible replay header.");
 
-            var result = new Replay(Number(header[2]), Number(header[3]) == 1)
+            var focus = new FocusSettings(Positive(header[5]), Positive(header[6]), Positive(header[7], 99),
+                Positive(header[8]));
+            var result = new Replay(Number(header[2]), Number(header[3]) == 1, focus)
             {
                 Ticks = (int)Number(header[4])
             };
@@ -57,12 +62,19 @@ namespace Overlap.Simulation
                 string[] row = line.Split(' ');
                 if (row.Length != 2) throw new FormatException("Expected tick and input.");
                 uint tick = Number(row[0]), mask = Number(row[1]);
-                if (tick <= previous || tick > result.Ticks || mask == 0 || mask > byte.MaxValue)
+                if (tick <= previous || tick > result.Ticks || mask == 0 || mask > 511)
                     throw new FormatException("Invalid tick order, duration or input.");
                 result.inputs.Add(((int)tick, (Buttons)mask));
                 previous = tick;
             }
             return result;
+        }
+
+        private static int Positive(string value, int max = int.MaxValue)
+        {
+            uint number = Number(value);
+            if (number == 0 || number > max) throw new FormatException("Invalid Focus setting.");
+            return (int)number;
         }
 
         private static uint Number(string value)

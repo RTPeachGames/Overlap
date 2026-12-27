@@ -4,10 +4,11 @@ using System.Collections.Generic;
 namespace Overlap.Simulation
 {
     [Flags]
-    public enum Buttons : byte
+    public enum Buttons : ushort
     {
         None = 0, Left = 1, Right = 2, Up = 4, Down = 8,
-        ShooterUp = 16, ShooterDown = 32, FireRight = 64, FireLeft = 128
+        ShooterUp = 16, ShooterDown = 32, FireRight = 64, FireLeft = 128,
+        Focus = 256
     }
 
     public enum RoundState { Ready, Active, Success, Transition, Paused, Death, Results }
@@ -56,6 +57,9 @@ namespace Overlap.Simulation
         private readonly List<GridEvent> events = new List<GridEvent>();
         private uint random;
         private int lastId, lastFire, levelStart, shotsFired;
+        // Hundredths of a board tick. Preserve fractional progress across speed changes.
+        private long boardTime, stageStart;
+        public SharedFocus Focus { get; }
         public bool ShooterActsNext => (Tick + 1) % ShooterPeriod == 0;
         public int CooldownRemaining => Math.Max(0, lastFire + CooldownTicks - Tick);
         public bool CanFireNext => ShooterActsNext && CooldownRemaining <= 1;
@@ -77,9 +81,10 @@ namespace Overlap.Simulation
         // Valid until the next Step. Consume in order, even during frame catch-up.
         public IReadOnlyList<GridEvent> Events { get; }
 
-        public GridSimulation(uint seed, bool tutorial = false)
+        public GridSimulation(uint seed, bool tutorial = false, FocusSettings focus = null)
         {
-            Recording = new Replay(seed, tutorial);
+            Focus = new SharedFocus(focus ?? FocusSettings.Default);
+            Recording = new Replay(seed, tutorial, Focus.Settings);
             Pieces = pieces.AsReadOnly();
             Events = events.AsReadOnly();
             random = seed;
@@ -99,6 +104,7 @@ namespace Overlap.Simulation
         private void PrepareRound()
         {
             levelStart = lastFire = Tick;
+            stageStart = boardTime;
             shotsFired = 0;
             Preview = (Shape)Next(5);
             Runner = new Cell(Edge, 0);
@@ -121,7 +127,9 @@ namespace Overlap.Simulation
             if (State == RoundState.Ready) State = RoundState.Active;
             if (State != RoundState.Active) return;
             Recording.Append(input);
-            MovePieces();
+            int advance = Focus.Step(!Tutorial && (input & Buttons.Focus) != 0);
+            boardTime += advance;
+            MovePieces(advance);
             if (SupportId != 0 && ResolveBoundary())
             {
                 if (Finished) return;
@@ -130,12 +138,14 @@ namespace Overlap.Simulation
             }
 
             UpdateShooter(input);
-            if ((Tick - levelStart) % (Tutorial ? 35 : FallInterval) == 0)
+            long stageAge = boardTime - stageStart;
+            int interval = (Tutorial ? 35 : FallInterval) * 100;
+            if (stageAge % interval < advance)
             {
                 int[] lanes = Lanes[Math.Min(Streak, Lanes.Length - 1)];
                 int x = lanes[Next(lanes.Length)];
                 Spawn(Tutorial ? Shape.Row : (Shape)Next(5), Tutorial ? 1 : Next(4),
-                    new Cell(x, SpawnRow), new Cell(0, -1), !Tutorial && Tick - levelStart == FallInterval);
+                    new Cell(x, SpawnRow), new Cell(0, -1), !Tutorial && stageAge / interval == 1);
             }
             // A shot can deliver a knot to a rider, even on a tick they step away.
             CollectKnots();
@@ -194,13 +204,14 @@ namespace Overlap.Simulation
             return first;
         }
 
-        private void MovePieces()
+        private void MovePieces(int advance)
         {
             for (int i = 0; i < pieces.Count; i++)
             {
                 Piece piece = pieces[i];
-                int clock = piece.Falling ? Tick : Tick - piece.Born;
-                if (clock % PiecePeriod != 0) continue;
+                long clock = piece.Falling ? boardTime : boardTime - piece.BoardBirth;
+                // Crossed a period boundary, even when the speed does not divide 100.
+                if (clock % (PiecePeriod * 100) >= advance) continue;
                 pieces[i] = piece = piece.Advance();
                 Emit(Change.Move, piece.Origin, piece.Id);
                 if (SupportId == piece.Id)
@@ -241,7 +252,7 @@ namespace Overlap.Simulation
 
         private void Spawn(Shape shape, int turns, Cell origin, Cell velocity, bool hasKnot)
         {
-            var piece = new Piece(++lastId, shape, turns, origin, velocity, Tick, hasKnot);
+            var piece = new Piece(++lastId, shape, turns, origin, velocity, Tick, boardTime, hasKnot);
             pieces.Add(piece);
             Emit(Change.Spawn, origin, piece.Id);
         }

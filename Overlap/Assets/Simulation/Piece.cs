@@ -23,6 +23,7 @@ namespace Overlap.Simulation
         };
 
         public readonly int Id, Turns, Born;
+        internal readonly long BoardBirth;
         public readonly Shape Shape;
         public readonly Cell Origin, Velocity;
         public bool Falling => Velocity.Y < 0;
@@ -30,7 +31,7 @@ namespace Overlap.Simulation
         public Cell? Knot => !hasKnot ? (Cell?)null : Falling ? Unit(3) : Origin;
         private readonly bool hasKnot;
 
-        internal Piece(int id, Shape shape, int turns, Cell origin, Cell velocity, int born, bool hasKnot)
+        internal Piece(int id, Shape shape, int turns, Cell origin, Cell velocity, int born, long boardBirth, bool hasKnot)
         {
             Id = id;
             Shape = shape;
@@ -38,6 +39,7 @@ namespace Overlap.Simulation
             Origin = origin;
             Velocity = velocity;
             Born = born;
+            BoardBirth = boardBirth;
             this.hasKnot = hasKnot;
         }
 
@@ -50,8 +52,8 @@ namespace Overlap.Simulation
             return Origin + offset;
         }
 
-        internal Piece Advance() => new Piece(Id, Shape, Turns, Origin + Velocity, Velocity, Born, hasKnot);
-        internal Piece Collect() => new Piece(Id, Shape, Turns, Origin, Velocity, Born, false);
+        internal Piece Advance() => new Piece(Id, Shape, Turns, Origin + Velocity, Velocity, Born, BoardBirth, hasKnot);
+        internal Piece Collect() => new Piece(Id, Shape, Turns, Origin, Velocity, Born, BoardBirth, false);
 
         internal bool HasExited(int edge)
         {
