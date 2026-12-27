@@ -43,9 +43,11 @@ namespace Overlap.Simulation
             this.hasKnot = hasKnot;
         }
 
+        public static Cell Offset(Shape shape, int index) => Offsets[(int)shape][index];
+
         public Cell Unit(int index)
         {
-            Cell offset = Offsets[(int)Shape][index];
+            Cell offset = Offset(Shape, index);
             // Square pivots at (0.5, 0.5), the others at (0, 0).
             for (int i = 0; i < Turns; i++)
                 offset = new Cell((Shape == Shape.Square ? 1 : 0) - offset.Y, offset.X);

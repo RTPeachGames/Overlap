@@ -54,7 +54,7 @@ public sealed class TimeKnotView : MonoBehaviour
 
     public void Collected(MenuController menu, int count)
     {
-        chime.Play();
+        if (ArcadeSound.EffectsOn) chime.Play();
         menu.ShowKnotBonus(count);
     }
 

@@ -60,6 +60,48 @@ public class SceneControlsTests : InputTestFixture
     }
 
     [UnityTest]
+    public IEnumerator ArcadeArrowsStepImmediatelyAndEscapeFreezesThePlayerAndAudio()
+    {
+        var keyboard = InputSystem.AddDevice<Keyboard>();
+        yield return SceneManager.LoadSceneAsync("Game", LoadSceneMode.Additive);
+        scene = SceneManager.GetSceneByName("Game");
+        yield return null;
+        var root = GameObject.Find("TetrisRoot").GetComponent("TetrisRoot");
+        var game = (GridSimulation)root.GetType().GetProperty("Game").GetValue(root);
+        Assert.IsTrue(game.Arcade);
+        var layer = GameObject.Find("Arcade");
+        Assert.IsNotNull(layer);
+        Assert.IsTrue(layer.GetComponent<Canvas>().isActiveAndEnabled);
+        void KeyEvent(params Key[] keys)
+        {
+            currentTime = Time.realtimeSinceStartupAsDouble;
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(keys));
+        }
+        KeyEvent(Key.LeftArrow);
+        yield return null;
+        KeyEvent();
+        yield return new WaitForSecondsRealtime(.18f);
+        Assert.AreEqual(2, game.Runner.X);
+        KeyEvent(Key.Escape);
+        yield return null;
+        KeyEvent();
+        yield return null;
+        Assert.AreEqual(RoundState.Paused, game.State);
+        Assert.IsTrue(AudioListener.pause);
+        Assert.IsTrue(layer.GetComponentsInChildren<UnityEngine.UI.Text>()
+            .Any(text => text.enabled && text.text == "PAUSED"));
+        int frozen = game.Tick;
+        yield return new WaitForSecondsRealtime(.18f);
+        Assert.AreEqual(frozen, game.Tick);
+        KeyEvent(Key.Escape);
+        yield return null;
+        KeyEvent();
+        yield return new WaitForSecondsRealtime(.18f);
+        Assert.IsFalse(AudioListener.pause);
+        Assert.Greater(game.Tick, frozen);
+    }
+
+    [UnityTest]
     public IEnumerator ReloadAfterPausedExpansionStartsNarrowWithFreshRolesAndScore()
     {
         yield return SceneManager.LoadSceneAsync("Game", LoadSceneMode.Additive);

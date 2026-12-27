@@ -5,6 +5,31 @@ using static Overlap.Simulation.Buttons;
 public class ArcadeTests
 {
     [Test]
+    public void PracticeKeepsTheShooterVisibleAndEveryLandingInReach()
+    {
+        var g = new GridSimulation(14, tutorial: true, arcade: true);
+        for (int i = 0; i < 40; i++) g.Step(ShooterUp);
+        Assert.AreEqual(g.FinishRow, g.Shooter.Y);
+        for (int i = 0; i < 40; i++) g.Step(ShooterDown);
+        Assert.AreEqual(0, g.Shooter.Y);
+        for (int x = 1 - g.Edge; x < g.Edge; x++)
+            Assert.AreEqual(GridSimulation.Landing, g.SupportAt(new Cell(x, 4)));
+    }
+
+    [Test]
+    public void StarterBridgeIsStraightThenPreviewsVary()
+    {
+        var g = new GridSimulation(0, arcade: true);
+        Assert.AreEqual(Shape.Row, g.Preview);
+        for (int i = 0; i < 50; i++)
+        {
+            g.Step(FireLeft);
+            if (g.Preview != Shape.Row) return;
+        }
+        Assert.Fail("Only straight previews in the opening barrage");
+    }
+
+    [Test]
     public void GuidedClimbWaitsForBothPlayers()
     {
         var g = new GridSimulation(0, tutorial: true, arcade: true);
@@ -36,6 +61,9 @@ public class ArcadeTests
         g.Step(Left);
         g.Step(Up);
         Assert.AreEqual(6, g.Runner.Y);
+        for (int y = 7; y <= g.FinishRow; y++)
+            for (int x = 1 - g.Edge; x < g.Edge; x++)
+                Assert.IsFalse(g.HasStep(new Cell(x,y)));
         Assert.AreEqual(0, g.Runner.X);
     }
 

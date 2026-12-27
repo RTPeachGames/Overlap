@@ -16,7 +16,7 @@ public class GameManager : MonoBehaviour
     public AudioSource pauseSound;
     public AudioSource gameSound;
 
-    public Dictionary<string, AudioSource> AudioSources;
+    [System.NonSerialized] public Dictionary<string, AudioSource> AudioSources;
     public GameObject[] Blocks;
     public Animator cameraShake;
     public Animator switchPlayers;
@@ -38,6 +38,7 @@ public class GameManager : MonoBehaviour
         Instance = this;
         board = GetComponentInChildren<TetrisRoot>();
         Time.timeScale = 1;
+        AudioListener.pause = false;
     }
 
     private void OnDestroy()
@@ -45,6 +46,7 @@ public class GameManager : MonoBehaviour
         if (Instance != this) return;
         // Also covers the Tutorial skip graph, which loads Game directly.
         Time.timeScale = 1;
+        AudioListener.pause = false;
         Instance = null;
     }
 
@@ -60,18 +62,14 @@ public class GameManager : MonoBehaviour
         };
     }
 
-    private void Update()
-    {
-        if (Input.GetKeyDown(KeyCode.R)) RestartGame();
-        else if (showingResults && Input.GetKeyDown(KeyCode.Space)) RetryRun();
-        else if (Input.GetKeyDown(KeyCode.Escape)) TogglePause();
-    }
+    public void RestartStageRun() => LoadScene(gameObject.scene.buildIndex);
 
     public void TogglePause()
     {
         if (loading || board.Game == null || board.Game.Finished) return;
         bool paused = board.Game.State != RoundState.Paused;
         Time.timeScale = paused ? 0 : 1;
+        AudioListener.pause = paused;
         board.SetPaused(paused);
         menu.ShowPause(paused);
     }
@@ -125,6 +123,7 @@ public class GameManager : MonoBehaviour
         loading = true;
         board.EndRun();
         Time.timeScale = 1;
+        AudioListener.pause = false;
         menu.ShowPause(false);
         SceneManager.LoadScene(index);
     }

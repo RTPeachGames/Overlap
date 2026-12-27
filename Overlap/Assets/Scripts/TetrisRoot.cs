@@ -27,6 +27,9 @@ public class TetrisRoot : MonoBehaviour
     private Vector3 origin;
     private double elapsed;
 
+    public event Action<GridEvent> Changed;
+    public event Action FocusStarted;
+
     public GridSimulation Game => game;
     public RunScore Run { get; private set; }
     public Replay Recording => game.Recording;
@@ -104,6 +107,7 @@ public class TetrisRoot : MonoBehaviour
         for (int i = 0; i < game.Events.Count; i++)
         {
             GridEvent change = game.Events[i];
+            Changed?.Invoke(change);
             if (change.Kind == Change.Despawn) spawner.Release(change.PieceId);
             else if (change.Kind == Change.Rescued &&
                      Run.TryAdjust($"rescue:{change.Tick}", GridSimulation.RescuePenaltyMs))
@@ -138,6 +142,7 @@ public class TetrisRoot : MonoBehaviour
     {
         Shape previous = game.Preview;
         game.Step(buttons);
+        if (game.Focus.ActiveTicks == game.Focus.Settings.DurationTicks) FocusStarted?.Invoke();
         ApplyEvents();
         SampleRun();
         var manager = GameManager.Instance;

@@ -54,10 +54,13 @@ namespace Overlap.Simulation
         {
             if (!Arcade || c.Y < 0 || c.Y > FinishRow) return false;
             if (c.Y == 0) return c.X >= 1 && c.X < Edge;
+            // The first two pieces teach the bridge. Build the rest together.
+            if (Streak != 0) return false;
             if (c.Y <= 2) return c.X == 1;
-            if (Streak != 0 || c.Y % 4 == 3) return false;
-            int column = ((c.Y + 2) / 4) % 2;
-            return c.X == column || (c.Y % 4 == 1 && (c.X == 0 || c.X == 1));
+            if (Tutorial) return c.Y >= 4 && Math.Abs(c.X) < Edge;
+            if (c.Y == 4) return c.X == 1;
+            if (c.Y == 5) return c.X == 0 || c.X == 1;
+            return c.Y == 6 && c.X == 0;
         }
         public const int ShooterPeriod = 2, CooldownTicks = 10;
         // Prototype budget per stage. Missed offers expire with the piece.
@@ -131,7 +134,7 @@ namespace Overlap.Simulation
             Preview = (Shape)Next(5);
             Runner = new Cell(Edge, 0);
             SupportId = 0;
-            Shooter = new Cell(-Edge, Arcade ? 3 : ShooterStartRow);
+            Shooter = new Cell(-Edge, Arcade ? (Streak == 0 ? 3 : 1) : ShooterStartRow);
             if (Arcade)
             {
                 lastFire -= CooldownTicks;
@@ -270,7 +273,7 @@ namespace Overlap.Simulation
             int dy = ((input & Buttons.ShooterUp) != 0 ? 1 : 0)
                    - ((input & Buttons.ShooterDown) != 0 ? 1 : 0);
             int row = Shooter.Y + dy;
-            if (dy != 0 && row > DeathRow && row <= GoalRow)
+            if (dy != 0 && row > (Tutorial && Arcade ? -1 : DeathRow) && row <= FinishRow)
             {
                 Shooter += new Cell(0, dy);
                 Emit(Change.ShooterMove, Shooter);
@@ -285,7 +288,7 @@ namespace Overlap.Simulation
                 Spawn(Preview, 0, muzzle + velocity, velocity, PreviewHasKnot);
                 shotsFired++;
                 Shape next = (Shape)Next(5);
-                Preview = (Arcade && Streak == 0) || (Repaired && shotsFired <= GoalRow) ? Shape.Row : next;
+                Preview = (Arcade && Tutorial) || (Repaired && shotsFired <= GoalRow) ? Shape.Row : next;
             }
         }
 
