@@ -67,12 +67,12 @@ public class SceneControlsTests : InputTestFixture
         var position = next.rectTransform.anchoredPosition;
         // Canvas coordinates start at screen center. Leave room for the shooter
         // and keep the preview within five tile widths of the left board edge.
-        float boardLeft = -(game.Edge - .5f) * 40;
-        Assert.That(boardLeft - position.x, Is.InRange(150f, 200f));
+        float half = (game.Edge - .5f) * 40;
+        Assert.That(-game.HomeSide * position.x - half, Is.InRange(150f, 200f));
         Assert.That(position.y, Is.InRange(50f, 125f));
         Assert.GreaterOrEqual(next.fontSize, 24);
         var aim = labels.Single(text => text.text.EndsWith("    Aim")).rectTransform.anchoredPosition;
-        Assert.IsTrue(position.x - aim.x > 240 || aim.y < -100, "Controls overlap the preview");
+        Assert.IsTrue(game.HomeSide * (position.x - aim.x) > 240 || aim.y < -100, "Controls overlap the preview");
     }
 
     [UnityTest]
@@ -116,11 +116,20 @@ public class SceneControlsTests : InputTestFixture
         Assert.IsNotNull(layer);
         Assert.IsTrue(layer.GetComponent<Canvas>().isActiveAndEnabled);
         AssertNextBesideBoard(game);
+        Assert.IsTrue(ArcadeLabel("HOME"));
+        Assert.IsTrue(ArcadeLabel("-2 SEC"));
+        var music = layer.GetComponents<AudioSource>().Single(source => source.loop);
+        bool originalMute = music.mute;
         void KeyEvent(params Key[] keys)
         {
             currentTime = Time.realtimeSinceStartupAsDouble;
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(keys));
         }
+        KeyEvent(Key.M);
+        yield return null;
+        KeyEvent();
+        yield return null; // ArcadeCanvas consumes the press in LateUpdate.
+        Assert.AreEqual(!originalMute, music.mute);
         KeyEvent(Key.LeftArrow);
         yield return null;
         KeyEvent();
@@ -137,6 +146,13 @@ public class SceneControlsTests : InputTestFixture
         Assert.IsFalse(layer.GetComponentsInChildren<UnityEngine.UI.Text>()
             .Any(text => text.enabled && text.text == "NEXT"));
         int frozen = game.Tick;
+        KeyEvent(Key.M);
+        yield return null;
+        KeyEvent();
+        yield return null; // ArcadeCanvas consumes the press in LateUpdate.
+        Assert.AreEqual(originalMute, music.mute);
+        Assert.AreEqual(RoundState.Paused, game.State);
+        KeyEvent();
         yield return new WaitForSecondsRealtime(.18f);
         Assert.AreEqual(frozen, game.Tick);
         KeyEvent(Key.Escape);
@@ -198,6 +214,13 @@ public class SceneControlsTests : InputTestFixture
             Assert.AreEqual(tick, game.Tick);
             Assert.AreEqual(time, run.Result.ElapsedMs);
             AssertNextBesideBoard(game);
+            Assert.AreEqual(stage == 1 ? -game.Edge : game.Edge, game.Runner.X);
+            Assert.AreEqual(-game.Runner.X, game.Shooter.X);
+            string hint = stage == 1 ? "Runner    Press D" : "Runner    Press LEFT";
+            if (!ArcadeLabel(hint)) yield return null;
+            Assert.IsTrue(ArcadeLabel(hint), "Expected " + hint + " after handoff. Visible labels " +
+                string.Join(", ", GameObject.Find("Arcade").GetComponentsInChildren<UnityEngine.UI.Text>()
+                    .Where(text => text.enabled).Select(text => text.text)));
             Assert.IsTrue(ArcadeLabel("TEAM LIVES"));
             Assert.IsTrue(ArcadeLabel("CLEAR 03    +1 HEART"));
             if (stage == 1)

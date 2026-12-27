@@ -134,6 +134,7 @@ public sealed class ArcadeSound : MonoBehaviour
             case Change.Reset:
                 if (Time.time-lastBump > .36f) { lastBump = Time.time; fx.PlayOneShot(bump,.6f); }
                 break;
+            case Change.HeartCollected: fx.PlayOneShot(win,.78f); break;
             case Change.Goal: fx.PlayOneShot(win); break;
             case Change.Death: fx.PlayOneShot(loss); break;
         }

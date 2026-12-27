@@ -25,6 +25,7 @@ namespace Overlap.Simulation
             random = start.random;
             Streak = start.Streak;
             Edge = start.Edge;
+            HomeSide = start.HomeSide;
             Runner = start.Runner;
             Shooter = start.Shooter;
             Preview = start.Preview;
@@ -65,7 +66,7 @@ namespace Overlap.Simulation
                 if (t >= parityDelay && probe.ShooterActsNext)
                 {
                     if (sinceShot <= 0) inputs[t] |= Buttons.ShooterDown;
-                    if (sinceShot >= 0 && sinceShot % CooldownTicks == 0) inputs[t] |= Buttons.FireLeft;
+                    if (sinceShot >= 0 && sinceShot % CooldownTicks == 0) inputs[t] |= HomeSide > 0 ? Buttons.FireLeft : Buttons.FireRight;
                     if (sinceShot > 0 && sinceShot % CooldownTicks == ShooterPeriod) inputs[t] |= Buttons.ShooterUp;
                 }
                 probe.Step(inputs[t]);
@@ -86,11 +87,11 @@ namespace Overlap.Simulation
                 // At most one runner tap every two ticks. Waiting at spawn is always safe.
                 if (probe.Tick % 2 == 0)
                 {
-                    int entry = oldest[2 * Edge - 1, -DeathRow];
+                    int entry = oldest[HomeSide > 0 ? 2 * Edge - 1 : 1, -DeathRow];
                     if (entry != 0 && next[entry] == 0)
                     {
                         next[entry] = history.Count;
-                        history.Add((1, t, Buttons.Left));
+                        history.Add((1, t, HomeSide > 0 ? Buttons.Left : Buttons.Right));
                     }
                     foreach (var piece in probe.pieces)
                     for (int i = 0; i < 4; i++)

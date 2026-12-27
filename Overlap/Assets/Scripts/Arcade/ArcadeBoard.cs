@@ -5,6 +5,7 @@ public sealed partial class ArcadeCanvas
 {
     private float blocked=-10,launch=-10,bonus=-10,step=-10;
     private Cell miss,from,previous;
+    private bool heartBonus;
     private float pitch,baseline;
 
     private void React(GridEvent change)
@@ -24,7 +25,10 @@ public sealed partial class ArcadeCanvas
                     if(peak%4==0) { milestone=peak; reward=Time.time; }
                 }
                 break;
-            case Change.KnotCollected: bonus=Time.time; break;
+            case Change.KnotCollected: case Change.HeartCollected:
+                heartBonus=change.Kind==Change.HeartCollected;
+                bonus=Time.time;
+                break;
             case Change.LevelStart:
                 scratched=false;
                 peak=milestone=0; previous=change.Position;
@@ -47,7 +51,7 @@ public sealed partial class ArcadeCanvas
         }
     }
 
-    private void Cluster(Shape shape,float x,float y,float s,bool preview=false,bool knot=false)
+    private void Cluster(Shape shape,float x,float y,float s,bool preview=false,Pickup pickup=Pickup.None)
     {
         Vector2 center=Vector2.zero;
         for(int i=0;i<4;i++)
@@ -60,7 +64,18 @@ public sealed partial class ArcadeCanvas
             Cell c=Piece.Offset(shape,i);
             Tile(x+(c.X-center.x)*s,y-(c.Y-center.y)*s,s,PieceColor(shape),preview?0:3);
         }
-        if(knot) ClockIcon(x-center.x*s,y+center.y*s,s*.6f);
+        PickupIcon(pickup,x-center.x*s,y+center.y*s,s*.57f);
+    }
+
+    private void PickupIcon(Pickup pickup,float x,float y,float radius)
+    {
+        if(pickup==Pickup.Clock) ClockIcon(x,y,radius);
+        if(pickup!=Pickup.Heart) return;
+        Glow(x,y,radius*2,radius*2,Alpha(Pink,.84f));
+        Dot(x,y,radius*1.1f,White);
+        Dot(x,y,radius,Ink);
+        Heart(x,y+1,radius*1.56f,2);
+        Spark(x+.78f*radius,y-.7f*radius,.27f*radius,White);
     }
 
     private void Tile(float x,float y,float s,Color c,int direction)
@@ -104,6 +119,8 @@ public sealed partial class ArcadeCanvas
     private float X(int col) => mid+col*pitch;
     private float Y(int row) => baseline-row*pitch;
 
+    private float MuzzleX(GridSimulation g) => X(g.Shooter.X)-g.HomeSide*.46f*pitch;
+
     private void Arena(GridSimulation g,bool landing=false)
     {
         bool lesson=g.Tutorial;
@@ -139,8 +156,8 @@ public sealed partial class ArcadeCanvas
             Line(X(i)-9,y,X(i),y-7,4,White);
             Line(X(i)+9,y,X(i),y-7,4,White);
         }
-        Box(left-9,y0,4,height,Aqua);
-        Box(right+5,y0,4,height,Pink);
+        Box(left-9,y0,4,height,g.HomeSide>0?Aqua:Pink);
+        Box(right+5,y0,4,height,g.HomeSide>0?Pink:Aqua);
         Label(lesson?"REACH THE GATE":"G A T E",mid,y0-39,22,White,true);
         if (!lesson) Furnace(left,right,bottom,g);
         float aim=Y(g.Shooter.Y);
@@ -152,21 +169,37 @@ public sealed partial class ArcadeCanvas
             if (Mathf.Abs(c.X)>=g.Edge || c.Y<low || c.Y>top) continue;
             Tile(X(c.X),Y(c.Y),pitch,PieceColor(piece.Shape),piece.Falling?2:piece.Velocity.X);
         }
+        bool entryBonus=false;
         foreach(var piece in g.Pieces)
         {
-            if (!(piece.Knot is Cell c) || Mathf.Abs(c.X)>=g.Edge || c.Y<low || c.Y>top) continue;
-            ClockIcon(X(c.X),Y(c.Y),pitch*.49f);
+            if (!(piece.BonusCell is Cell c) || Mathf.Abs(c.X)>=g.Edge || c.Y<low || c.Y>top) continue;
+            if(c.Y==0 && c.X==g.HomeSide*last) entryBonus=true;
+            PickupIcon(piece.Bonus,X(c.X),Y(c.Y),pitch*.49f);
         }
 
         float shot=reduced?0:Mathf.Clamp01(1-(Time.time-launch)*5);
-        float gx=left-pitch*.96f;
-        if(!landing) Token(gx-shot*8,aim,pitch*1.12f,true);
-        Line(gx+pitch*.62f,aim-6,gx+pitch*.75f,aim,3,Gold);
-        Line(gx+pitch*.62f,aim+6,gx+pitch*.75f,aim,3,Gold);
-        if(shot>0) Spark(left,aim,shot*23,Gold);
+        int side=g.HomeSide;
+        float gx=MuzzleX(g);
+        if(!landing) Token(gx-side*shot*8,aim,pitch*1.12f,true);
+        Line(gx+side*pitch*.62f,aim-6,gx+side*pitch*.75f,aim,3,Gold);
+        Line(gx+side*pitch*.62f,aim+6,gx+side*pitch*.75f,aim,3,Gold);
+        if(shot>0) Spark(side>0?left:right,aim,shot*23,Gold);
         Box(gx-24,aim+pitch*.72f,48,6,Ink);
         Box(gx-24,aim+pitch*.72f,48*(1-g.CooldownRemaining/(float)GridSimulation.CooldownTicks),5,Gold);
 
+        float home=X(g.Home.X),pad=pitch*.55f;
+        Round(home-pad-2,Y(0)-pad-2,pad*2+4,pad*2+4,9,Aqua);
+        Round(home-pad,Y(0)-pad,pad*2,pad*2,7,Ink);
+        if(g.SupportId!=0)
+        {
+            Diamond(home,Y(0),pad*.52f,Aqua);
+            Diamond(home,Y(0),pad*.32f,Ink);
+        }
+        if(!lesson)
+        {
+            Round(home-32,Y(0)+pad+5,64,26,6,Ink);
+            Label("HOME",home,Y(0)+pad+17,17,Aqua,true);
+        }
         float rx=X(g.Runner.X),ry=Y(g.Runner.Y);
         float moving=reduced?0:Mathf.Clamp01(1-(Time.time-step)/.072f);
         if(Mathf.Abs(from.X-g.Runner.X)+Mathf.Abs(from.Y-g.Runner.Y)==1)
@@ -201,19 +234,19 @@ public sealed partial class ArcadeCanvas
             ReturnToStart(g);
             return;
         }
-        if(!lesson) Climb(right,rx,ry);
+        if(!lesson) Climb(side>0?right:left,side,rx,ry);
         if(!landing) Token(rx,ry,pitch*1.05f,false);
-        if(g.Runner.X==g.Edge)
+        if(g.Runner.X==g.Home.X && !entryBonus)
         {
-            float x=right-pitch*.5f+Mathf.Sin(time*6)*4;
-            Line(x+6,ry-8,x-3,ry,4,White);
-            Line(x+6,ry+8,x-3,ry,4,White);
+            float x=X(side*last)+Mathf.Sin(time*6)*4;
+            Line(x+side*6,ry-8,x-side*3,ry,4,White);
+            Line(x+side*6,ry+8,x-side*3,ry,4,White);
         }
         if(Time.time-bonus<1.1f)
         {
-            float y=ry-49-(Time.time-bonus)*(reduced?0:28);
-            Box(rx-50,y-18,94,37,Pink,6);
-            Label("-2 SEC",rx,y,21,White,true);
+            float y=ry+(ry<150?1:-1)*(49+(Time.time-bonus)*(reduced?0:28));
+            Box(rx-58,y-18,110,37,Pink,6);
+            Label(heartBonus?"+1 HEART":"-2 SEC",rx,y,21,White,true);
         }
         if(landing)
         {
@@ -249,8 +282,8 @@ public sealed partial class ArcadeCanvas
         Label(stage==0?"Step onto purple.":stage==1?"Climb two tiles.":stage==2?"Wait for a bridge.":"Hold UP to finish!",r,490,24,White);
         Label("You need a tile to move.",r,529,21,Lilac);
         if (Button("SPACE    /    SKIP",mid,828,248,White)) GameManager.Instance.EndTutorial();
-        Label("ESC    PAUSE",width-116,57,20,White);
-        if (click && mouse.x>width-205 && mouse.y<92) GameManager.Instance.TogglePause();
+        Label("ESC    PAUSE",width-116,120,20,White);
+        if (click && mouse.x>width-205 && Mathf.Abs(mouse.y-120)<30) GameManager.Instance.TogglePause();
     }
 
     private void NextPiece(GridSimulation g,float x,float shot)
@@ -262,7 +295,19 @@ public sealed partial class ArcadeCanvas
         Round(x-83,356,166,164,10,Night);
         Box(x-56,340,104,40,Gold,8);
         Label("NEXT",x,358,27,Ink,true);
-        Cluster(g.Preview,x,450,36,true,g.PreviewHasKnot);
+        var pickup=g.PreviewBonus;
+        // Fit three-row pieces between the header and the reward strip.
+        bool tall=g.Preview==Shape.Hook || g.Preview==Shape.ZigZag;
+        float size=tall && pickup!=Pickup.None?29:36;
+        float center=pickup==Pickup.None?450:430;
+        if(g.Preview==Shape.Hook) center+=size*.25f;
+        Cluster(g.Preview,x,center,size,true,pickup);
+        if(pickup!=Pickup.None)
+        {
+            bool life=pickup==Pickup.Heart;
+            Box(x-72,481,138,33,life?Pink:Aqua,6);
+            Label(life?"+1 HEART":"-2 SEC",x,496,22,Ink,true);
+        }
     }
 
     private void Hud(GridSimulation g,float left,float shot)
@@ -280,63 +325,71 @@ public sealed partial class ArcadeCanvas
             Label($"BONUS   -{score.BonusMs/1000f:0.#}s      PENALTY   +{score.PenaltyMs/1000f:0.#}s",r,198,18,White);
 
         bool swapped=g.RolesSwapped;
-        float preview=left-168;
+        float preview=mid-g.HomeSide*(mid-left+168);
         NextPiece(g,preview,shot);
         // Stack the controls below the preview on smaller screens and wider boards.
-        float beside=preview-90-148-14;
+        float beside=left-168-90-148-14;
         float shift=beside<158?274:0;
         float shooter=Mathf.Min(l,shift>0?left-230:beside);
+        float runner=r;
+        if(g.HomeSide<0)
+        {
+            shooter=width-shooter;
+            runner=l;
+        }
         Panel(shooter,Gold,swapped?"02    SHOOTER":"01    SHOOTER",shift);
-        Panel(r,Aqua,swapped?"01    RUNNER":"02    RUNNER");
+        Panel(runner,Aqua,swapped?"01    RUNNER":"02    RUNNER");
         Label(swapped?"ARROWS   /   PAD 2":"WASD   /   PAD 1",shooter,368+shift,21,White);
-        Label(swapped?"WASD   /   PAD 1":"ARROWS   /   PAD 2",r,368,21,White);
+        Label(swapped?"WASD   /   PAD 1":"ARROWS   /   PAD 2",runner,368,21,White);
         Label(swapped?"Up / Down    Aim":"W / S    Aim",shooter,418+shift,23,Lilac);
         Label(swapped?"Left / Right    Fire":"A / D    Fire",shooter,454+shift,23,Lilac);
         if(g.UsesHearts)
         {
-            Label("WALL    -1/2 HEART",r,418,22,Lilac,true);
-            Label("FIRE    -1 HEART",r,454,22,Lilac,true);
+            Label("WALL    -1/2 HEART",runner,418,22,Lilac,true);
+            Label("FIRE    -1 HEART",runner,454,22,Lilac,true);
         }
         else
         {
-            Label("Step on blocks.",r,418,23,Lilac);
-            Label("Ride them to the gate.",r,454,23,Lilac);
+            Label("Step on blocks.",runner,418,23,Lilac);
+            Label("Ride them to the gate.",runner,454,23,Lilac);
         }
-        ClockIcon(r-100,536,21);
-        Label("TIME BONUS",r+26,516,19,White);
-        Label("-2 SECONDS",r+26,550,26,Pink,true);
-        Box(r-123,644,246,2,Aqua);
+        PickupIcon(Pickup.Clock,runner-109,541,18);
+        Label("-2 SEC",runner-51,541,20,White,true);
+        PickupIcon(Pickup.Heart,runner+29,541,18);
+        Label("+1 HEART",runner+92,541,19,White,true);
+        Box(runner-123,644,246,2,Aqua);
         var f=g.Focus;
         string status=f.ActiveTicks>0?$"{f.Settings.SpeedPercent}%   /   {f.ActiveTicks*g.StepSeconds:0.0}s":
             f.Charges>0?$"{f.Charges} / {f.Settings.Capacity}":$"{f.UntilCharge*g.StepSeconds:0.0}s";
-        Label("FOCUS    "+status,r,677,27,Aqua,true);
-        Label("Q  /  R SHIFT     Slow time",r,719,21,White);
-        if(g.HasSecondChance) Label("SECOND CHANCE",r,784,20,Gold);
-        Label("ESC    /    PAUSE",r,835,22,White,true);
-        if(!board.Transition.HasValue && click && Mathf.Abs(mouse.x-r)<120 && Mathf.Abs(mouse.y-835)<30) GameManager.Instance.TogglePause();
+        Label("FOCUS    "+status,runner,677,27,Aqua,true);
+        Label("Q  /  R SHIFT     Slow time",runner,719,21,White);
+        if(g.HasSecondChance) Label("SECOND CHANCE",runner,784,20,Gold);
+        Label("ESC    /    PAUSE",runner,835,22,White,true);
+        if(!board.Transition.HasValue && click && Mathf.Abs(mouse.x-runner)<120 && Mathf.Abs(mouse.y-835)<30) GameManager.Instance.TogglePause();
 
         if(board.Transition.HasValue) return;
         float hintY=shift>0?810:690;
+        float hintX=g.HomeSide>0?l:r;
         if (g.Runner.Y<0)
         {
-            Label("CLIMB!",l,hintY,44,Gold,true);
+            Label("CLIMB!",hintX,hintY,44,Gold,true);
         }
-        else if ((g.Streak==0 && g.Runner.Y<=6) || Time.time-blocked<1.3f)
+        else if (g.SupportId==0 || (g.Streak==0 && g.Runner.Y<=6) || Time.time-blocked<1.3f)
         {
-            Label(Hint(g),l,hintY,23,White);
+            Label(Hint(g),hintX,hintY,23,White);
         }
     }
 
     private string Hint(GridSimulation g)
     {
-        if(g.Runner.X==g.Edge) return g.RolesSwapped?"Runner    Press A":"Runner    Press LEFT";
-        if(g.Runner.Y<=0 && g.Runner.X>1) return "Keep moving left.";
+        if(g.Runner.X==g.Home.X) return g.RolesSwapped?"Runner    Press D":"Runner    Press LEFT";
+        if(g.Runner.Y<=0 && g.Runner.X*g.HomeSide>1) return g.HomeSide>0?"Keep moving left.":"Keep moving right.";
         if(g.SupportAt(g.Runner+new Cell(0,1))!=0) return g.RolesSwapped?"Runner    Press W":"Runner    Press UP";
         if(g.Streak==0 && g.Runner.Y==5 && g.Runner.X==1)
             return "Runner    Move left";
         int row=g.Runner.Y+1;
         if(g.Shooter.Y!=row) return "Aim "+(g.Shooter.Y<row?"higher":"lower")+" with "+(g.RolesSwapped?"arrows":"W / S");
-        return g.RolesSwapped?"Shooter    Fire with LEFT":"Shooter    Fire with A";
+        return g.RolesSwapped?"Shooter    Fire with RIGHT":"Shooter    Fire with A";
     }
 
     private void Panel(float x,Color c,string heading,float shift=0)

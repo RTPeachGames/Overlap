@@ -7,9 +7,9 @@ public sealed partial class ArcadeCanvas
     private float reward=-10;
 
     // Each marker lights once per climb. Backtracking can't farm another burst.
-    private void Climb(float right,float x,float y)
+    private void Climb(float edge,int side,float x,float y)
     {
-        float rail=right+14;
+        float rail=edge+side*14;
         Box(rail-2,Y(peak),4,peak*pitch,Gold);
         for(int row=4;row<GridSimulation.GoalRow;row+=4)
         {
@@ -21,8 +21,8 @@ public sealed partial class ArcadeCanvas
         if(t>=1 || milestone==0) return;
         Color tint=milestone==4?Aqua:milestone==8?Gold:Pink;
         float offset=Mathf.Min(mid*.708f,595);
-        bool beside=mid+offset-right>330;
-        float cx=beside?right+108:mid+offset,cy=beside?Y(milestone):242;
+        bool beside=offset-Mathf.Abs(edge-mid)>330;
+        float cx=beside?edge+side*108:mid+side*offset,cy=beside?Y(milestone):242;
         if(!reduced)
         {
             cy-=t*13;
@@ -53,13 +53,13 @@ public sealed partial class ArcadeCanvas
         float t=board.TransitionProgress;
         bool lost=board.Transition==Change.Death,rescue=board.Transition==Change.Rescued;
         float ax=X(board.Departure.X),ay=Mathf.Min(837,Y(board.Departure.Y));
-        float bx=X(g.Edge),by=Y(0);
+        float bx=X(g.Home.X),by=Y(0);
         if(!reduced)
         {
             Burst(ax,ay,t*1.6f,28,125,Pink);
             float u=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.16f,.86f,t));
             float arc=Mathf.Sin(u*Mathf.PI);
-            float x=Mathf.Lerp(ax,bx,u)-pitch*arc,y=Mathf.Lerp(ay,by,u)-Mathf.Min(185,ay*.65f)*arc;
+            float x=Mathf.Lerp(ax,bx,u)-g.HomeSide*pitch*arc,y=Mathf.Lerp(ay,by,u)-Mathf.Min(185,ay*.65f)*arc;
             for(int i=0;i<9;i++)
             {
                 float a=i*Mathf.PI*2/9+u*5;
@@ -106,6 +106,12 @@ public sealed partial class ArcadeCanvas
 
     private void Hearts(float x,float y,int slots,int halves)
     {
+        if(slots>8)
+        {
+            Heart(x-45,y,38,2);
+            Label("x "+(halves/2)+(halves%2==0?"":".5"),x+22,y,32,White,true);
+            return;
+        }
         float spacing=Mathf.Min(46,262f/slots);
         for(int i=0;i<slots;i++)
             Heart(x+(i-(slots-1)*.5f)*spacing,y,spacing*.86f,halves-i*2);
@@ -118,7 +124,7 @@ public sealed partial class ArcadeCanvas
         Hearts(x,73,g.HeartSlots,g.HalfHearts);
         int next=g.NextHeartStage;
         int award=GridSimulation.HeartAward(next);
-        string hint=next==0?"ALL REWARDS EARNED":$"CLEAR {next:00}    +{award} HEART"+(award>1?"S":"");
+        string hint=next==0?"STAGE REWARDS COMPLETE":$"CLEAR {next:00}    +{award} HEART"+(award>1?"S":"");
         Label(hint,x,110,19,Gold,true);
     }
 
@@ -217,7 +223,7 @@ public sealed partial class ArcadeCanvas
         else
         {
             float bend=Mathf.Sin(land*Mathf.PI)*side*99;
-            float muzzle=mid-(g.Edge-.5f+.96f)*pitch;
+            float muzzle=MuzzleX(g);
             Token(Mathf.Lerp(mid+dx,muzzle,land),Mathf.Lerp(427,Y(g.Shooter.Y),land)-bend,
                 Mathf.Lerp(104,pitch*1.12f,land),true);
             Token(Mathf.Lerp(mid-dx,X(g.Runner.X),land),Mathf.Lerp(427,Y(g.Runner.Y),land)+bend,

@@ -11,6 +11,8 @@ namespace Overlap.Simulation
     // Indices match BlockManager.prefab and the display in both scenes.
     public enum Shape { Square, Row, Plus, ZigZag, Hook }
 
+    public enum Pickup { None, Clock, Heart }
+
     public readonly struct Piece
     {
         private static readonly Cell[][] Offsets =
@@ -28,10 +30,11 @@ namespace Overlap.Simulation
         public readonly Cell Origin, Velocity;
         public bool Falling => Velocity.Y < 0;
         // Every unrotated shot includes its origin, independent of firing direction.
-        public Cell? Knot => !hasKnot ? (Cell?)null : Falling ? Unit(3) : Origin;
-        private readonly bool hasKnot;
+        public readonly Pickup Bonus;
+        public Cell? BonusCell => Bonus == Pickup.None ? (Cell?)null : Falling ? Unit(3) : Origin;
+        public Cell? Knot => Bonus == Pickup.Clock ? BonusCell : null;
 
-        internal Piece(int id, Shape shape, int turns, Cell origin, Cell velocity, int born, long boardBirth, bool hasKnot)
+        internal Piece(int id, Shape shape, int turns, Cell origin, Cell velocity, int born, long boardBirth, Pickup bonus)
         {
             Id = id;
             Shape = shape;
@@ -40,7 +43,7 @@ namespace Overlap.Simulation
             Velocity = velocity;
             Born = born;
             BoardBirth = boardBirth;
-            this.hasKnot = hasKnot;
+            Bonus = bonus;
         }
 
         public static Cell Offset(Shape shape, int index) => Offsets[(int)shape][index];
@@ -54,8 +57,8 @@ namespace Overlap.Simulation
             return Origin + offset;
         }
 
-        internal Piece Advance() => new Piece(Id, Shape, Turns, Origin + Velocity, Velocity, Born, BoardBirth, hasKnot);
-        internal Piece Collect() => new Piece(Id, Shape, Turns, Origin, Velocity, Born, BoardBirth, false);
+        internal Piece Advance() => new Piece(Id, Shape, Turns, Origin + Velocity, Velocity, Born, BoardBirth, Bonus);
+        internal Piece Collect() => new Piece(Id, Shape, Turns, Origin, Velocity, Born, BoardBirth, Pickup.None);
 
         internal bool HasExited(int edge)
         {

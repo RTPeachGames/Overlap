@@ -16,7 +16,7 @@ namespace Overlap.Simulation
     public enum Change
     {
         Spawn, Move, Despawn, ShooterMove, Carry, Step, Blocked,
-        Reset, LevelStart, Death, TutorialComplete, Goal, KnotCollected, Rescued, TrialComplete, Damage
+        Reset, LevelStart, Death, TutorialComplete, Goal, KnotCollected, Rescued, TrialComplete, Damage, HeartCollected
     }
 
     public readonly struct GridEvent
@@ -55,7 +55,7 @@ namespace Overlap.Simulation
         public Shape? FixedBlock(Cell c)
         {
             if (!Arcade || c.Y < 0 || c.Y > FinishRow || Math.Abs((long)c.X) >= Edge) return null;
-            if (c.Y == 0) return c.X >= 1 ? (Tutorial ? Shape.Plus : Shape.Hook) : (Shape?)null;
+            if (c.Y == 0) return c.X * HomeSide >= 1 ? (Tutorial ? Shape.Plus : Shape.Hook) : (Shape?)null;
             if (UsesHearts && Edge == ExpandedEdge)
             {
                 // Three separated islands. Mirror the crossing without moving the entry ledge.
@@ -110,7 +110,19 @@ namespace Overlap.Simulation
         public Cell Shooter { get; private set; }
         public int SupportId { get; private set; }
         public Shape Preview { get; private set; }
-        public bool PreviewHasKnot => !Tutorial && !Finished && shotsFired == KnotShot - 1;
+        public bool PreviewHasKnot => PreviewBonus == Pickup.Clock;
+        public Pickup PreviewBonus
+        {
+            get
+            {
+                if (Tutorial || Finished) return Pickup.None;
+                if (Recording.Format < 9) return shotsFired == KnotShot - 1 ? Pickup.Clock : Pickup.None;
+                return shotsFired == 0 ? Pickup.Clock : shotsFired == 3 ? Pickup.Heart : Pickup.None;
+            }
+        }
+        // Keep the side stable through the final hit even after the streak resets.
+        public int HomeSide { get; private set; } = 1;
+        public Cell Home => new Cell(HomeSide * Edge, 0);
         public RoundState State { get; private set; } = RoundState.Ready;
         public bool RolesSwapped => Streak % 2 != 0;
         public bool Finished => State == RoundState.Death || State == RoundState.Results;
@@ -153,9 +165,10 @@ namespace Overlap.Simulation
             Edge = Tutorial ? 2 : Streak + 1 >= Recording.Sequence.ExpansionStage ? ExpandedEdge : InitialEdge;
             Repaired = false;
             Preview = (Shape)Next(5);
-            Runner = new Cell(Edge, 0);
+            HomeSide = Recording.Format >= 9 && RolesSwapped ? -1 : 1;
+            Runner = Home;
             SupportId = 0;
-            Shooter = new Cell(-Edge, Arcade ? (Streak == 0 ? 3 : 1) : ShooterStartRow);
+            Shooter = new Cell(-Home.X, Arcade ? (Streak == 0 ? 3 : 1) : ShooterStartRow);
             if (Arcade)
             {
                 lastFire -= CooldownTicks;
@@ -200,15 +213,16 @@ namespace Overlap.Simulation
                 int turns = Tutorial ? 1 : Next(4);
                 if (Repaired && Tick - levelStart <= RouteTicks)
                 {
-                    // Reserve the right three interior columns for the repair staircase.
-                    // Vertical Row and Plus, all others upright, fit in the two leftmost columns.
+                    // Reserve the home side for the repair staircase.
+                    // Vertical Row and Plus, all others upright, fit in the two opposite columns.
                     turns = shape == Shape.Row || shape == Shape.Plus ? 1 : 0;
-                    x = -Edge + (shape == Shape.Square || shape == Shape.Row || shape == Shape.Plus ? 1 : 2);
+                    bool extendsRight = shape == Shape.Square || shape == Shape.Row || shape == Shape.Plus;
+                    x = -Home.X + HomeSide * (extendsRight == (HomeSide > 0) ? 1 : 2);
                 }
-                Spawn(shape, turns, new Cell(x, SpawnRow), new Cell(0, -1), !Tutorial && stageAge / interval == 1);
+                Spawn(shape, turns, new Cell(x, SpawnRow), new Cell(0, -1), !Tutorial && stageAge / interval == 1 ? Pickup.Clock : Pickup.None);
             }
-            // A shot can deliver a knot to a rider, even on a tick they step away.
-            CollectKnots();
+            // A shot can deliver a pickup to a rider, even on a tick they step away.
+            CollectBonuses();
 
             Cell delta;
             if ((input & Buttons.Left) != 0) delta = new Cell(-1, 0);
@@ -219,9 +233,10 @@ namespace Overlap.Simulation
 
             Cell target = Runner + delta;
             // The off-board starting spot is safe until the runner actually enters.
-            if (UsesHearts && SupportId != 0 && Math.Abs(target.X) >= Edge)
+            if (SupportId != 0 && (UsesHearts || IsHome(target)) && Math.Abs(target.X) >= Edge)
             {
                 Runner = target;
+                if (IsHome(target)) Emit(Change.Step, Runner);
                 ResolveBoundary();
                 return;
             }
@@ -235,19 +250,25 @@ namespace Overlap.Simulation
             Runner = target;
             SupportId = id;
             Emit(Change.Step, Runner, id);
-            CollectKnots();
+            CollectBonuses();
             ResolveBoundary();
         }
 
-        private void CollectKnots()
+        private void CollectBonuses()
         {
             if (SupportId == 0 || Runner.Y <= DeathRow || Tutorial) return;
             for (int i = 0; i < pieces.Count; i++)
             {
                 var piece = pieces[i];
-                if (!(piece.Knot is Cell cell) || cell.X != Runner.X || cell.Y != Runner.Y) continue;
+                if (!(piece.BonusCell is Cell cell) || cell.X != Runner.X || cell.Y != Runner.Y) continue;
                 pieces[i] = piece.Collect();
-                Emit(Change.KnotCollected, cell, piece.Id);
+                if (piece.Bonus == Pickup.Heart)
+                {
+                    HalfHearts += 2;
+                    HeartSlots = Math.Max(HeartSlots, (HalfHearts + 1) / 2);
+                    Emit(Change.HeartCollected, cell, piece.Id);
+                }
+                else Emit(Change.KnotCollected, cell, piece.Id);
             }
         }
 
@@ -311,24 +332,32 @@ namespace Overlap.Simulation
                 lastFire = Tick;
                 bool right = (input & Buttons.FireRight) != 0;
                 // The jam shoots from x + 6 even on the narrower tutorial board.
-                var muzzle = Shooter + new Cell(right ? 0 : Tutorial && !Arcade ? 6 : 2 * Edge, 0);
+                var muzzle = new Cell(right ? -Edge : Tutorial && !Arcade ? 6 - Edge : Edge, Shooter.Y);
                 var velocity = new Cell(right ? 1 : -1, 0);
-                Spawn(Preview, 0, muzzle + velocity, velocity, PreviewHasKnot);
+                Spawn(Preview, 0, muzzle + velocity, velocity, PreviewBonus);
                 shotsFired++;
                 Shape next = (Shape)Next(5);
                 Preview = (Arcade && Tutorial) || (Repaired && shotsFired <= GoalRow) ? Shape.Row : next;
             }
         }
 
-        private void Spawn(Shape shape, int turns, Cell origin, Cell velocity, bool hasKnot)
+        private void Spawn(Shape shape, int turns, Cell origin, Cell velocity, Pickup bonus)
         {
-            var piece = new Piece(++lastId, shape, turns, origin, velocity, Tick, boardTime, hasKnot);
+            var piece = new Piece(++lastId, shape, turns, origin, velocity, Tick, boardTime, bonus);
             pieces.Add(piece);
             Emit(Change.Spawn, origin, piece.Id);
         }
 
+        private bool IsHome(Cell cell) => Recording.Format >= 9 && cell.Y == 0 && cell.X == Home.X;
+
         private bool ResolveBoundary()
         {
+            if (IsHome(Runner))
+            {
+                // Step or ride home without a damage event, freeze or lingering attachment.
+                SupportId = 0;
+                return true;
+            }
             bool wall = Math.Abs(Runner.X) >= Edge;
             if (wall || Runner.Y <= DeathRow)
             {
@@ -342,7 +371,7 @@ namespace Overlap.Simulation
 
                 bool rescue = !wall && HasSecondChance;
                 if (rescue) HasSecondChance = false;
-                Runner = new Cell(Edge, 0);
+                Runner = Home;
                 SupportId = 0;
                 Emit(rescue ? Change.Rescued : Change.Reset, Runner);
                 return true;

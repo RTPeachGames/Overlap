@@ -1,9 +1,87 @@
 using NUnit.Framework;
+using System.Linq;
 using Overlap.Simulation;
 using static Overlap.Simulation.Buttons;
 
 public class ArcadeTests
 {
+    [Test]
+    public void BothRolesAndEntryLedgeChangeSidesWithoutReversingFire()
+    {
+        for (int stage = 1; stage <= 5; stage++)
+        {
+            var g = new GridSimulation(0, arcade: true);
+            for (int i = 1; i < stage; i++)
+                foreach (Buttons b in g.StageRoute) g.Step(b);
+            int side = stage % 2 == 0 ? -1 : 1;
+            Assert.AreEqual(new Cell(side * g.Edge, 0), g.Runner);
+            Assert.AreEqual(-side * g.Edge, g.Shooter.X);
+            int hearts = g.HalfHearts;
+            g.Step(side > 0 ? Left : Right);
+            Assert.AreEqual(GridSimulation.Landing, g.SupportId);
+            g.Step(side > 0 ? Right : Left);
+            Assert.AreEqual(g.Home, g.Runner);
+            Assert.Zero(g.SupportId);
+            Assert.AreEqual(hearts, g.HalfHearts);
+            Assert.IsFalse(g.Events.Any(e => e.Kind == Change.Reset || e.Kind == Change.Damage));
+            foreach (var direction in new[] { FireRight, FireLeft })
+            {
+                while (!g.CanFireNext) g.Step();
+                g.Step(direction);
+                var shot = g.Pieces.Last(p => !p.Falling);
+                int dx = direction == FireRight ? 1 : -1;
+                Assert.AreEqual(dx, shot.Velocity.X);
+                Assert.AreEqual(-dx * (g.Edge - 1), shot.Origin.X);
+            }
+        }
+    }
+
+    [Test]
+    public void RidingIntoTheHomeSquareDetachesWithoutDamageOrReset()
+    {
+        var g = new GridSimulation(0, arcade: true);
+        for (int tick = 1; tick <= 26; tick++) g.Step(tick == 6 ? FireRight | ShooterDown : ShooterDown);
+        g.Step(Left);
+        Assert.Greater(g.SupportId, 0);
+        while (g.Tick < 34) g.Step();
+        Assert.AreEqual(g.Home, g.Runner);
+        Assert.Zero(g.SupportId);
+        Assert.AreEqual(4, g.HalfHearts);
+        Assert.IsTrue(g.Events.Any(e => e.Kind == Change.Carry));
+        Assert.IsFalse(g.Events.Any(e => e.Kind == Change.Reset || e.Kind == Change.Damage));
+        g.Step(Left);
+        Assert.AreEqual(2, g.Runner.X);
+    }
+
+    [Test]
+    public void PreviewRewardsTravelOnTheMarkedTileAndCollectOnlyOnce()
+    {
+        var g = new GridSimulation(0, arcade: true);
+        Assert.AreEqual(Pickup.Clock, g.PreviewBonus);
+        for (int i = 0; i < 5; i++) g.Step(ShooterDown);
+        g.Step(Left | ShooterDown | FireLeft);
+        Assert.AreEqual(1, g.Events.Count(e => e.Kind == Change.KnotCollected));
+        Assert.IsNull(g.Pieces[0].BonusCell);
+        g.Step();
+        Assert.IsFalse(g.Events.Any(e => e.Kind == Change.KnotCollected));
+
+        g = new GridSimulation(0, arcade: true);
+        int shots = 0, awards = 0;
+        foreach (Buttons b in g.StageRoute)
+        {
+            if (g.CanFireNext && (b & (FireLeft | FireRight)) != 0)
+            {
+                shots++;
+                Assert.AreEqual(shots == 1 ? Pickup.Clock : shots == 4 ? Pickup.Heart : Pickup.None, g.PreviewBonus);
+            }
+            g.Step(b);
+            awards += g.Events.Count(e => e.Kind == Change.HeartCollected);
+        }
+        Assert.AreEqual(1, awards);
+        Assert.AreEqual(6, g.HalfHearts);
+        Assert.AreEqual(Pickup.Clock, g.PreviewBonus);
+    }
+
     [Test]
     public void ExpandedStagesHaveThreeSeparatedFixedPiecesAndAnOpenGate()
     {
@@ -45,11 +123,15 @@ public class ArcadeTests
         Assert.AreEqual(2, g.HalfHearts);
         Assert.AreEqual(g.Edge, g.Runner.X);
         Assert.AreEqual(RoundState.Active, g.State);
-        g.Step(Left);
+        // Hit the right edge one row ABOVE the safe entrance twice.
+        g.Step(Left | ShooterDown);
+        g.Step();
+        g.Step(Up | ShooterDown | FireLeft);
         g.Step(Right);
         Assert.AreEqual(1, g.HalfHearts);
-        Assert.AreEqual(g.Edge, g.Runner.X);
+        Assert.AreEqual(g.Home, g.Runner);
         g.Step(Left);
+        g.Step(Up);
         g.Step(Right);
         Assert.AreEqual(0, g.HalfHearts);
         Assert.AreEqual(RoundState.Death, g.State);
@@ -62,14 +144,20 @@ public class ArcadeTests
     }
 
     [Test]
-    public void AwardsArriveOnceAtThreeSixAndNineAndStopAtEightHearts()
+    public void MilestoneAwardsStackWithCollectedHeartsAndStopAfterNine()
     {
         var g = new GridSimulation(0, arcade: true);
         Assert.AreEqual(3, g.NextHeartStage);
+        int collected = 0;
         for (int stage = 1; stage <= 12; stage++)
         {
-            foreach (Buttons b in g.StageRoute) g.Step(b);
+            foreach (Buttons b in g.StageRoute)
+            {
+                g.Step(b);
+                collected += g.Events.Count(e => e.Kind == Change.HeartCollected);
+            }
             int hearts = stage < 3 ? 2 : stage < 6 ? 3 : stage < 9 ? 5 : 8;
+            hearts += collected;
             Assert.AreEqual(hearts, g.HeartSlots);
             Assert.AreEqual(2 * hearts, g.HalfHearts);
             Assert.AreEqual(stage < 3 ? 3 : stage < 6 ? 6 : stage < 9 ? 9 : 0, g.NextHeartStage);
@@ -83,8 +171,14 @@ public class ArcadeTests
         var fresh = new GridSimulation(0, arcade: true);
         fresh.Step(Left);
         fresh.Step(Right);
-        Assert.AreEqual(3, fresh.HalfHearts);
-        string trace = fresh.Recording.ToString().Replace("Overlap 8 ", "Overlap 7 ");
+        Assert.AreEqual(4, fresh.HalfHearts);
+        string current = fresh.Recording.ToString();
+        var v8 = Replay.Parse(current.Replace("Overlap 9 ", "Overlap 8 "));
+        var previous = v8.CreateGame();
+        foreach (var b in v8.Inputs()) previous.Step(b);
+        Assert.AreEqual(3, previous.HalfHearts);
+        Assert.AreEqual(Pickup.None, previous.PreviewBonus);
+        string trace = current.Replace("Overlap 9 ", "Overlap 7 ");
         var replay = Replay.Parse(trace);
         var old = replay.CreateGame();
         foreach (var b in replay.Inputs()) old.Step(b);

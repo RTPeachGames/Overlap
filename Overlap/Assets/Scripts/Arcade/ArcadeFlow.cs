@@ -10,7 +10,7 @@ public sealed partial class ArcadeCanvas
     private TetrisRoot board;
     private ArcadeSound sound;
     private int born, selection;
-    private bool title, leaving;
+    private bool title, credits, leaving;
     private Vector2 mouse;
     private bool click, confirm;
     private static bool reduced;
@@ -25,13 +25,15 @@ public sealed partial class ArcadeCanvas
 
     private static void Install(Scene scene,LoadSceneMode mode)
     {
-        if (scene.name!="Opening Screen" && scene.name!="Tutorial" && scene.name!="Game") return;
+        bool end=scene.name=="End screen";
+        if (!end && scene.name!="Opening Screen" && scene.name!="Tutorial" && scene.name!="Game") return;
         // The serialized opening delay, skip and raw-key audio graphs are superseded.
         TetrisRoot root=null;
         AudioSource soundtrack=null;
         foreach (var obj in scene.GetRootGameObjects())
         {
-            foreach (var m in obj.GetComponentsInChildren<Unity.VisualScripting.ScriptMachine>(true)) m.enabled=false;
+            if (!end)
+                foreach (var m in obj.GetComponentsInChildren<Unity.VisualScripting.ScriptMachine>(true)) m.enabled=false;
             foreach (var source in obj.GetComponentsInChildren<AudioSource>(true))
             {
                 source.Stop();
@@ -49,6 +51,7 @@ public sealed partial class ArcadeCanvas
         view.board=root;
         view.born=Time.frameCount;
         view.title=scene.name=="Opening Screen";
+        view.credits=end;
         view.body=Resources.Load<Font>("Barlow/Barlow-Bold");
         view.display=Resources.Load<Font>("Barlow/Barlow-BlackItalic");
         view.sound=layer.AddComponent<ArcadeSound>();
@@ -102,8 +105,8 @@ public sealed partial class ArcadeCanvas
 
     private void LateUpdate()
     {
-        if (leaving || (!title && (!board || board.Game==null))) return;
-        var game=title?null:board.Game;
+        if (leaving || (!credits && !title && (!board || board.Game==null))) return;
+        var game=title||credits?null:board.Game;
         bool paused=game?.State==RoundState.Paused;
         if (!paused && !reduced) time+=Time.unscaledDeltaTime;
         scale=Mathf.Max(.01f,Mathf.Min(Screen.width/1200f,Screen.height/900f));
@@ -123,6 +126,14 @@ public sealed partial class ArcadeCanvas
         bool start=pad?.startButton.wasPressedThisFrame==true;
         confirm=enter || pad?.buttonSouth.wasPressedThisFrame==true;
         if (k?.f11Key.wasPressedThisFrame==true) DisplayMode();
+        bool musicHover=Mathf.Abs(mouse.x-(width-74))<57 && Mathf.Abs(mouse.y-41)<32;
+        if ((click && musicHover) || k?.mKey.wasPressedThisFrame==true) sound.ToggleMusic();
+        if (credits)
+        {
+            MusicButton(musicHover);
+            SetVerticesDirty();
+            return;
+        }
         int stage = title ? 0 : game.Finished ? board.Run?.Result.StagesCleared ?? 0 : game.Streak;
         if (!title && (board.Transition == Change.LevelStart || board.Transition == Change.TrialComplete)
             && board.TransitionProgress*TetrisRoot.HandoffSeconds < ScratchAt) stage--;
@@ -160,8 +171,32 @@ public sealed partial class ArcadeCanvas
                 if (game.Tutorial && (space || pad?.buttonEast.wasPressedThisFrame==true)) manager.EndTutorial();
             }
         }
+        MusicButton(musicHover);
         for(int i=used;i<labels.Count;i++) labels[i].enabled=false;
         SetVerticesDirty();
+    }
+
+    private void MusicButton(bool hover)
+    {
+        float x=width-74,y=41;
+        bool on=ArcadeSound.MusicOn;
+        Color tint=hover?White:on?Aqua:Pink;
+        Round(x-55,y-27,110,54,13,tint);
+        Round(x-52,y-24,104,48,10,Ink);
+        // Joined notes and a slash keep the mute state readable without colour.
+        float note=x-22;
+        Dot(note-12,y+10,6,tint);
+        Dot(note+7,y+6,6,tint);
+        Line(note-8,y+10,note-8,y-10,4,tint);
+        Line(note+11,y+6,note+11,y-14,4,tint);
+        Line(note-10,y-9,note+13,y-14,6,tint);
+        if(!on)
+        {
+            Line(note-17,y-15,note+16,y+16,9,Ink);
+            Line(note-17,y-15,note+16,y+16,4,White);
+        }
+        Round(x+5,y-16,34,32,5,Night);
+        Label("M",x+22,y-1,21,White,true);
     }
 
     private void Open(int index)

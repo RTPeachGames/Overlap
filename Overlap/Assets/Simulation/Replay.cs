@@ -9,7 +9,7 @@ namespace Overlap.Simulation
     // One scene run. Omit idle ticks but keep duration, including trailing silence.
     public sealed class Replay
     {
-        public const int Version = 8;
+        public const int Version = 9;
         internal int Format { get; }
         public bool Arcade => Format >= 7;
         public GridSimulation CreateGame() => new GridSimulation(Seed, Tutorial, Focus, Sequence, Format);
@@ -57,7 +57,7 @@ namespace Overlap.Simulation
         {
             using var reader = new StringReader(text);
             string[] header = (reader.ReadLine() ?? "").Split(' ');
-            if (header.Length != 9 || header[0] != "Overlap" || (header[1] != "6" && header[1] != "7" && header[1] != Version.ToString(CultureInfo.InvariantCulture)) ||
+            if (header.Length != 9 || header[0] != "Overlap" || (header[1] != "6" && header[1] != "7" && header[1] != "8" && header[1] != Version.ToString(CultureInfo.InvariantCulture)) ||
                 Number(header[3]) > 1 || Number(header[4]) > int.MaxValue)
                 throw new FormatException("Invalid or incompatible replay header.");
 
