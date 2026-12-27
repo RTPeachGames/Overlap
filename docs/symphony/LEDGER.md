@@ -52,3 +52,10 @@ Base 233124c. Integrated e5d431c14613321f9d52bd19e487808ccc0883ce. Worker remove
 
 - Verify6/final clean candidate 37/37 Edit Mode, 7/7 Play Mode, arm64 Mac build success. Independent play-timer 1/1 with a paused interval, a repeated bonus ID, a penalty, a win, falling carrier, death, frozen score and direct retry. Measured 1,425 ms against 1,425.27 expected, 1,366 adjusted. Domain reload XML documentation ThreadAbort. Worker smoke initially blocked by UPM socket permissions, then 2/2 on licensed batch run. Worker reviewed 360,000 simulated frames and quarter-speed cadence. Actual Focus and collectible producers remain #8 and #7.
 - Reviewed GH-6 Temp/smoke-ixzbxcbx/final-swapped.png and final-results.png. Two clears, 11,060 ms raw, −2,750 bonus, +500 penalty, 8,810 adjusted and last clear 6,544. Injected adjustments. No physical input or 16:9 player check here.
+
+## Time Knots · #7
+
+Base 0619e89. Integrated 03e40fb29de608c89d79cd897d863a568cf666f7. Worker removed label and left Temp/symphony-report.md. Lead reviewed the nine files, compared the tested snapshot and committed in GH-7. The first fall and third successful shot are prototype offers. Each is worth two seconds. No Tutorial offers.
+
+- Verify7/checked 42/42 Edit Mode, 8/8 Play Mode, arm64 Mac build success. Independent play-knots 1/1. Verified exact marker cells, preview, removal, accepted bonus IDs and duplicate rejection. Unity reported chime playing on ticks 69 and 99 (44,100 Hz, 14,700 samples, peak 0.426). Reviewed GH-7 Temp/smoke-1vc78u70/knot-preview.png, knot-58.png and knot-99.png. Preview reused a score in the harness, other two captures scaled from 4:3. No acoustic mix, native widescreen or human readability verdict.
+- Verify7/stress checked 256 seeds × 1,500 ticks of sustained alternating fire, two offers per stage and no parked awards. Seed zero took a one-step detour on tick 99 and cleared at 125 with four seconds credit versus two without it. Delaying the last Up missed the clear window. Nominal times use 100 ms per step. No claim about human balance. Initial worker UPM sandbox failure and Editor reload ThreadAbort remain in logs.
