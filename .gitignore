@@ -62,3 +62,17 @@ crashlytics-build.properties
 # Visual Scripting rebuilds the node database for the current editor.
 /Overlap/Assets/Unity.VisualScripting.Generated/VisualScripting.Flow/UnitOptions.db*
 /Overlap/Assets/Unity.VisualScripting.Generated/VisualScripting.Flow.meta
+
+# Local editor preferences, logs, license and environment files.
+/Overlap/UserSettings/
+*.log
+*.ulf
+.env
+.env.*
+!.env.example
+.DS_Store
+__pycache__/
+
+# Keep animation projects editable. Export into ignored Temp/ for previews.
+/Animation/**/*.riv
+/Animation/**/.rive/
