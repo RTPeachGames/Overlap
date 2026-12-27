@@ -320,6 +320,116 @@ public class GridTests
     }
 
     [Test]
+    public void ShooterCanDeliverKnotToRiderWithoutRunnerStep()
+    {
+        var game = new GridSimulation(0);
+        for (int tick = 1; tick <= 48; tick++)
+        {
+            Buttons input = tick <= 22 ? ShooterDown : None;
+            if (tick == 22) input |= FireLeft | Left;
+            if (tick == 32 || tick == 42) input |= FireRight;
+            game.Step(input);
+        }
+        var marked = game.Pieces.Single(p => !p.Falling && p.Knot.HasValue);
+        Assert.AreNotEqual(marked.Id, game.SupportId);
+        Assert.AreEqual(new Cell(-2, 0), marked.Knot.Value);
+        game.SetPaused(true);
+        game.Step();
+        Assert.IsEmpty(game.Events);
+        game.SetPaused(false);
+        game.Step();
+        var delivery = game.Events.Single(e => e.Kind == Change.KnotCollected);
+        Assert.AreEqual(49, delivery.Tick);
+        Assert.AreEqual(new Cell(-1, 0), delivery.Position);
+        Assert.AreEqual(marked.Id, delivery.PieceId);
+        for (int i = 0; i < 50; i++)
+        {
+            game.Step();
+            Assert.IsFalse(game.Events.Any(e => e.Kind == Change.KnotCollected));
+        }
+    }
+
+    [Test]
+    public void TwoStepDetourCollectsCrossingKnotAndStillClearsAtTick125()
+    {
+        long Clear(bool detour)
+        {
+            var game = new GridSimulation(0);
+            var run = new RunScore();
+            run.Observe(0, game.State, game.Streak);
+            for (int tick = 1; tick <= 125; tick++)
+            {
+                var input = Route(tick, false);
+                if (detour && tick == 99) input |= Right;
+                if (detour && tick == 100) input |= Left;
+                game.Step(input);
+                foreach (var e in game.Events.Where(e => e.Kind == Change.KnotCollected))
+                {
+                    var carrier = game.Pieces.Single(p => p.Id == e.PieceId);
+                    Assert.IsNull(carrier.Knot);
+                    Assert.AreEqual(game.Runner, e.Position);
+                    Assert.AreEqual(carrier.Falling ? 99 : 69, tick);
+                    if (carrier.Falling) Assert.AreNotEqual(game.SupportId, carrier.Id);
+                    Assert.IsTrue(run.TryAdjust($"knot:{carrier.Id}", -GridSimulation.KnotBonusMs));
+                }
+                run.Observe(tick * GridSimulation.TickSeconds, game.State, game.Streak);
+            }
+            Assert.AreEqual(1, game.Streak);
+            Assert.AreEqual(detour ? 2 : 1, run.Adjustments.Count);
+            if (detour) TestContext.WriteLine(game.Recording.ToString());
+            return run.Result.LastClearAdjustedMs;
+        }
+
+        Assert.AreEqual(10500, Clear(false));
+        Assert.AreEqual(8500, Clear(true));
+    }
+
+    [TestCase(FireLeft)]
+    [TestCase(FireRight)]
+    public void OnlyTwoOffersPerStageDespiteContinuousFire(Buttons fire)
+    {
+        var game = new GridSimulation(17);
+        int offers = 0;
+        for (int tick = 1; tick <= 1800; tick++)
+        {
+            game.Step(fire);
+            Assert.AreEqual(tick >= 20 && tick < 30, game.PreviewHasKnot);
+            foreach (var piece in game.Pieces)
+            {
+                if (!(piece.Knot is Cell knot)) continue;
+                if (piece.Born == tick) offers++;
+                Assert.AreEqual(piece.Falling ? 20 : 30, piece.Born);
+                Assert.AreEqual(piece.Falling ? piece.Unit(3) : piece.Origin, knot);
+                Assert.IsTrue(Enumerable.Range(0, 4).Any(i => piece.Unit(i).Equals(knot)));
+            }
+            Assert.IsFalse(game.Events.Any(e => e.Kind == Change.KnotCollected));
+        }
+        Assert.AreEqual(2, offers);
+        Assert.IsFalse(game.Pieces.Any(p => p.Knot.HasValue));
+    }
+
+    [Test]
+    public void NoTutorialKnotsAndEachNewStageRenewsOffers()
+    {
+        foreach (bool tutorial in new[] { true, false })
+        {
+            var game = new GridSimulation(0, tutorial);
+            int offers = 0;
+            for (int tick = 1; tick <= (tutorial ? 163 : Wins[1]); tick++)
+            {
+                game.Step(Route(tick, tutorial));
+                if (tutorial)
+                {
+                    Assert.IsFalse(game.PreviewHasKnot);
+                    Assert.IsFalse(game.Events.Any(e => e.Kind == Change.KnotCollected));
+                }
+                offers += game.Pieces.Count(p => p.Born == tick && p.Knot.HasValue);
+            }
+            Assert.AreEqual(tutorial ? 0 : 4, offers);
+        }
+    }
+
+    [Test]
     public void LongRunRetiresPiecesWithoutRecyclingIdsOrDroppingSpawns()
     {
         var game = new GridSimulation(17);

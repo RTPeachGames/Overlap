@@ -15,7 +15,7 @@ namespace Overlap.Simulation
     public enum Change
     {
         Spawn, Move, Despawn, ShooterMove, Carry, Step, Blocked,
-        Reset, LevelStart, Death, TutorialComplete, Goal
+        Reset, LevelStart, Death, TutorialComplete, Goal, KnotCollected
     }
 
     public readonly struct GridEvent
@@ -46,13 +46,16 @@ namespace Overlap.Simulation
         public const int DeathRow = -4, GoalRow = 16, SpawnRow = 19;
         public const double TickSeconds = 0.1;
         public const int ShooterPeriod = 2, CooldownTicks = 10;
+        // Prototype budget per stage. Missed offers expire with the piece.
+        public const int KnotBonusMs = 2000;
+        private const int KnotShot = 3, FallInterval = 20;
         private const int PiecePeriod = 7;
         private const Buttons Fire = Buttons.FireLeft | Buttons.FireRight;
 
         private readonly List<Piece> pieces = new List<Piece>();
         private readonly List<GridEvent> events = new List<GridEvent>();
         private uint random;
-        private int lastId, lastFire, levelStart;
+        private int lastId, lastFire, levelStart, shotsFired;
         public bool ShooterActsNext => (Tick + 1) % ShooterPeriod == 0;
         public int CooldownRemaining => Math.Max(0, lastFire + CooldownTicks - Tick);
         public bool CanFireNext => ShooterActsNext && CooldownRemaining <= 1;
@@ -66,6 +69,7 @@ namespace Overlap.Simulation
         public Cell Shooter { get; private set; }
         public int SupportId { get; private set; }
         public Shape Preview { get; private set; }
+        public bool PreviewHasKnot => !Tutorial && !Finished && shotsFired == KnotShot - 1;
         public RoundState State { get; private set; } = RoundState.Ready;
         public bool RolesSwapped => Streak % 2 != 0;
         public bool Finished => State == RoundState.Death || State == RoundState.Results;
@@ -95,6 +99,7 @@ namespace Overlap.Simulation
         private void PrepareRound()
         {
             levelStart = lastFire = Tick;
+            shotsFired = 0;
             Preview = (Shape)Next(5);
             Runner = new Cell(Edge, 0);
             SupportId = 0;
@@ -125,13 +130,15 @@ namespace Overlap.Simulation
             }
 
             UpdateShooter(input);
-            if ((Tick - levelStart) % (Tutorial ? 35 : 20) == 0)
+            if ((Tick - levelStart) % (Tutorial ? 35 : FallInterval) == 0)
             {
                 int[] lanes = Lanes[Math.Min(Streak, Lanes.Length - 1)];
                 int x = lanes[Next(lanes.Length)];
                 Spawn(Tutorial ? Shape.Row : (Shape)Next(5), Tutorial ? 1 : Next(4),
-                    new Cell(x, SpawnRow), new Cell(0, -1));
+                    new Cell(x, SpawnRow), new Cell(0, -1), !Tutorial && Tick - levelStart == FallInterval);
             }
+            // A shot can deliver a knot to a rider, even on a tick they step away.
+            CollectKnots();
 
             Cell delta;
             if ((input & Buttons.Left) != 0) delta = new Cell(-1, 0);
@@ -151,7 +158,20 @@ namespace Overlap.Simulation
             Runner = target;
             SupportId = id;
             Emit(Change.Step, Runner, id);
+            CollectKnots();
             ResolveBoundary();
+        }
+
+        private void CollectKnots()
+        {
+            if (SupportId == 0 || Runner.Y <= DeathRow || Tutorial) return;
+            for (int i = 0; i < pieces.Count; i++)
+            {
+                var piece = pieces[i];
+                if (!(piece.Knot is Cell cell) || cell.X != Runner.X || cell.Y != Runner.Y) continue;
+                pieces[i] = piece.Collect();
+                Emit(Change.KnotCollected, cell, piece.Id);
+            }
         }
 
         // Pieces pass through each other. Keep an existing ride, otherwise oldest wins.
@@ -213,14 +233,15 @@ namespace Overlap.Simulation
                 // The jam shoots from x + 6 even on the narrower tutorial board.
                 var muzzle = Shooter + new Cell(right ? 0 : 6 + 2 * Streak, 0);
                 var velocity = new Cell(right ? 1 : -1, 0);
-                Spawn(Preview, 0, muzzle + velocity, velocity);
+                Spawn(Preview, 0, muzzle + velocity, velocity, PreviewHasKnot);
+                shotsFired++;
                 Preview = (Shape)Next(5);
             }
         }
 
-        private void Spawn(Shape shape, int turns, Cell origin, Cell velocity)
+        private void Spawn(Shape shape, int turns, Cell origin, Cell velocity, bool hasKnot)
         {
-            var piece = new Piece(++lastId, shape, turns, origin, velocity, Tick);
+            var piece = new Piece(++lastId, shape, turns, origin, velocity, Tick, hasKnot);
             pieces.Add(piece);
             Emit(Change.Spawn, origin, piece.Id);
         }

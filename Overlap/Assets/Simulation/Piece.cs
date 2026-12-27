@@ -26,8 +26,11 @@ namespace Overlap.Simulation
         public readonly Shape Shape;
         public readonly Cell Origin, Velocity;
         public bool Falling => Velocity.Y < 0;
+        // Every unrotated shot includes its origin, independent of firing direction.
+        public Cell? Knot => !hasKnot ? (Cell?)null : Falling ? Unit(3) : Origin;
+        private readonly bool hasKnot;
 
-        internal Piece(int id, Shape shape, int turns, Cell origin, Cell velocity, int born)
+        internal Piece(int id, Shape shape, int turns, Cell origin, Cell velocity, int born, bool hasKnot)
         {
             Id = id;
             Shape = shape;
@@ -35,6 +38,7 @@ namespace Overlap.Simulation
             Origin = origin;
             Velocity = velocity;
             Born = born;
+            this.hasKnot = hasKnot;
         }
 
         public Cell Unit(int index)
@@ -46,7 +50,8 @@ namespace Overlap.Simulation
             return Origin + offset;
         }
 
-        internal Piece Advance() => new Piece(Id, Shape, Turns, Origin + Velocity, Velocity, Born);
+        internal Piece Advance() => new Piece(Id, Shape, Turns, Origin + Velocity, Velocity, Born, hasKnot);
+        internal Piece Collect() => new Piece(Id, Shape, Turns, Origin, Velocity, Born, false);
 
         internal bool HasExited(int edge)
         {

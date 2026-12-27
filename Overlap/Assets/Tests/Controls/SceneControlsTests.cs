@@ -44,6 +44,59 @@ public class SceneControlsTests : InputTestFixture
     }
 
     [UnityTest]
+    public IEnumerator KnotPreviewTracksShotAndBothMarkersClearOnCollectionAndReuse()
+    {
+        yield return SceneManager.LoadSceneAsync("Game", LoadSceneMode.Additive);
+        scene = SceneManager.GetSceneByName("Game");
+        yield return null;
+        var root = GameObject.Find("TetrisRoot").GetComponent("TetrisRoot");
+        var run = (RunScore)root.GetType().GetProperty("Run").GetValue(root);
+        var game = new GridSimulation(0);
+        root.GetType().GetField("game", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(root, game);
+        var origin = (Vector3)root.GetType().GetField("origin", BindingFlags.Instance | BindingFlags.NonPublic)
+            .GetValue(root);
+        var shot = GameObject.Find("Shot Knot").GetComponent<SpriteRenderer>();
+        var fall = GameObject.Find("Falling Knot").GetComponent<SpriteRenderer>();
+        var preview = GameObject.Find("Preview Knot").GetComponent<SpriteRenderer>();
+        var notice = GameObject.Find("KnotNotice").GetComponent("TextMeshProUGUI");
+        string Text() => (string)notice.GetType().GetProperty("text").GetValue(notice);
+        var sound = root.GetComponent<AudioSource>();
+        Assert.AreEqual("Time Knot", sound.clip.name);
+        Assert.Greater(sound.clip.length, 0.3f);
+
+        for (int tick = 1; tick <= 125; tick++)
+        {
+            Buttons input = tick == 125 ? Buttons.Up : FirstStage(tick);
+            if (tick == 99) input |= Buttons.Right;
+            if (tick == 100) input |= Buttons.Left;
+            root.SendMessage("Advance", input);
+            Assert.AreEqual(tick >= 32 && tick < 42, preview.enabled);
+            if (preview.enabled)
+            {
+                Assert.IsTrue(preview.gameObject.activeInHierarchy);
+                Assert.AreEqual(Vector3.zero, preview.transform.localPosition);
+                StringAssert.Contains("Next shot", Text());
+            }
+            Assert.AreEqual(tick >= 42 && tick < 69, shot.enabled);
+            Assert.AreEqual(tick >= 21 && tick < 99, fall.enabled);
+            foreach (var piece in game.Pieces)
+            {
+                if (!(piece.Knot is Cell knot) || knot.Y > GridSimulation.GoalRow) continue;
+                var marker = piece.Falling ? fall : shot;
+                var target = origin + new Vector3(knot.X, knot.Y);
+                Assert.Less(Vector3.Distance(target, marker.transform.position), 0.0001f, $"tick {tick}");
+            }
+            if (tick == 69 || tick == 99) StringAssert.Contains("TIME KNOT   -2s", Text());
+            Assert.AreEqual(tick < 69 ? 0 : tick < 99 ? 2000 : 4000, run.Result.BonusMs);
+        }
+        CollectionAssert.AreEqual(new[] { ("knot:5", -2000), ("knot:1", -2000) }, run.Adjustments);
+        Assert.AreEqual(1, run.Result.StagesCleared);
+        for (int i = 0; i < 500; i++) root.SendMessage("Advance", Buttons.FireRight);
+        Assert.IsFalse(preview.enabled || shot.enabled || fall.enabled);
+        Assert.AreEqual(4000, run.Result.BonusMs);
+    }
+
+    [UnityTest]
     public IEnumerator RunClockIgnoresBoardSpeedAndFreezesOnPauseAndDeath()
     {
         yield return SceneManager.LoadSceneAsync("Game", LoadSceneMode.Additive);

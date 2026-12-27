@@ -9,6 +9,7 @@ public class TetrisRoot : MonoBehaviour
     private FrogPlayer runner;
     private Player2 shooter;
     private BlockSpawner spawner;
+    private TimeKnotView knots;
     private GridSimulation game;
     private Vector3 origin;
     private double elapsed;
@@ -30,6 +31,7 @@ public class TetrisRoot : MonoBehaviour
         game = new GridSimulation(unchecked((uint)Environment.TickCount), spawner.inTutorial);
         origin = new Vector3((runner.Spawn.x + shooter.Spawn.x) / 2, runner.Spawn.y, runner.Spawn.z);
         manager.menu.SetBlockImage((int)game.Preview);
+        if (!game.Tutorial) knots = gameObject.AddComponent<TimeKnotView>();
         Draw();
         if (!game.Tutorial)
         {
@@ -63,14 +65,24 @@ public class TetrisRoot : MonoBehaviour
     {
         controls.Clear();
         game.EndRun();
+        if (knots) knots.Draw(game, origin, GameManager.Instance.menu);
+        ApplyEvents();
         SampleRun();
-        ReleaseViews();
     }
 
-    private void ReleaseViews()
+    // Credit a goal-cell pickup before Observe snapshots the last clear.
+    private void ApplyEvents()
     {
-        foreach (GridEvent change in game.Events)
+        int collected = 0;
+        for (int i = 0; i < game.Events.Count; i++)
+        {
+            GridEvent change = game.Events[i];
             if (change.Kind == Change.Despawn) spawner.Release(change.PieceId);
+            else if (change.Kind == Change.KnotCollected &&
+                     Run.TryAdjust($"knot:{change.PieceId}", -GridSimulation.KnotBonusMs))
+                collected++;
+        }
+        if (collected > 0) knots.Collected(GameManager.Instance.menu, collected);
     }
 
     // Process after GameManager.Update so Escape wins over a tick in the same frame.
@@ -96,9 +108,9 @@ public class TetrisRoot : MonoBehaviour
     {
         Shape previous = game.Preview;
         game.Step(buttons);
+        ApplyEvents();
         SampleRun();
         var manager = GameManager.Instance;
-        ReleaseViews();
         if (game.Preview != previous) manager.menu.SetBlockImage((int)game.Preview);
         Draw();
         if (game.Finished)
@@ -116,5 +128,6 @@ public class TetrisRoot : MonoBehaviour
         shooter.transform.position = origin + new Vector3(game.Shooter.X, game.Shooter.Y);
         shooter.ShowCooldown(game.CooldownRemaining);
         spawner.Draw(game.Pieces, origin);
+        if (knots) knots.Draw(game, origin, GameManager.Instance.menu);
     }
 }

@@ -10,6 +10,9 @@ public class MenuController : MonoBehaviour
    [SerializeField] private TextMeshProUGUI streaksText;
    private int currentImage;
    private TextMeshProUGUI timer;
+   private TextMeshProUGUI knotLabel;
+   private bool knotPreview;
+   private float bonusUntil;
    private long shownTenth = -1, shownBonus, shownPenalty;
 
    private void Awake()
@@ -40,12 +43,21 @@ public class MenuController : MonoBehaviour
       timer.rectTransform.anchorMax = new Vector2(0.975f, 0.83f);
       timer.rectTransform.offsetMin = timer.rectTransform.offsetMax = Vector2.zero;
       timer.text = "";
+
+      knotLabel = Instantiate(timer, transform);
+      knotLabel.name = "KnotNotice";
+      knotLabel.OnPreRenderText += SupplyLegacyFontScale;
+      knotLabel.rectTransform.anchorMin = new Vector2(0.735f, 0.53f);
+      knotLabel.rectTransform.anchorMax = new Vector2(0.975f, 0.60f);
+      knotLabel.rectTransform.offsetMin = knotLabel.rectTransform.offsetMax = Vector2.zero;
+      knotLabel.color = new Color32(255, 215, 116, 255);
    }
 
    private void OnDestroy()
    {
       if (streaksText) streaksText.OnPreRenderText -= SupplyLegacyFontScale;
       if (timer) timer.OnPreRenderText -= SupplyLegacyFontScale;
+      if (knotLabel) knotLabel.OnPreRenderText -= SupplyLegacyFontScale;
    }
 
    // The jam TMP_SDF shader reads TEXCOORD1.y. uGUI 2.7 writes the signed
@@ -98,6 +110,21 @@ public class MenuController : MonoBehaviour
    private static string Seconds(long ms) =>
       System.FormattableString.Invariant($"{ms / 1000.0:+0.###;-0.###;0}s");
 
+   public void ShowKnotPreview(bool available)
+   {
+      if (knotPreview == available && bonusUntil == 0) return;
+      knotPreview = available;
+      if (Time.time < bonusUntil) return;
+      bonusUntil = 0;
+      knotLabel.text = available ? $"Next shot   {Seconds(-GridSimulation.KnotBonusMs)}" : "";
+   }
+
+   public void ShowKnotBonus(int count)
+   {
+      bonusUntil = Time.time + 1.2f;
+      knotLabel.text = $"TIME KNOT   {Seconds(-GridSimulation.KnotBonusMs * count)}";
+   }
+
    private static string Breakdown(RunResult score) =>
       $"Elapsed  {Clock(score.ElapsedMs)}\nBonus  {Seconds(-score.BonusMs)}\n" +
       $"Penalty  {Seconds(score.PenaltyMs)}\n<color=#96FFE0>Adjusted  {Clock(score.AdjustedMs)}</color>";
@@ -115,6 +142,7 @@ public class MenuController : MonoBehaviour
 
    public void ShowResults(RunResult score)
    {
+      knotLabel.enabled = false;
       streaksText.enabled = false;
       var panel = new GameObject("RunResults", typeof(RectTransform), typeof(UnityEngine.UI.Image))
          .GetComponent<UnityEngine.UI.Image>();

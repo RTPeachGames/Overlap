@@ -75,9 +75,17 @@ Game starts a fresh `TetrisRoot.Run` when the board becomes playable. Tutorial i
 
 The clock uses `Time.unscaledTimeAsDouble` and measures active intervals independently of board ticks. Both Ready and Active accept input, including during the cosmetic swap animation. Success and Transition are instantaneous in v3. A future noninteractive handoff must report its start and end to `RunScore.Observe`, just like pause. Repeated samples in one frame add no time. A slower board still costs full real time. Replay v3 reproduces the board only and cannot reconstruct real elapsed time.
 
-Call `Run.TryAdjust(eventId, deltaMs)` once per scoring event with a stable run-unique ID. Negative milliseconds credit a collectible, positive milliseconds add a penalty. Duplicate IDs and inactive events are ignored. `Adjustments` exposes the accepted entries in order. Pickups, Focus and penalty triggers have no tuning or live sources in this issue.
+Call `Run.TryAdjust(eventId, deltaMs)` once per scoring event with a stable run-unique ID. Negative milliseconds credit a collectible, positive milliseconds add a penalty. Duplicate IDs and inactive events are ignored. `Adjustments` exposes the accepted entries in order.
 
 The HUD and results show raw elapsed time, signed bonuses and penalties, and adjusted time. Round the elapsed total to milliseconds, subtract bonuses, add penalties and floor the result at zero. Endless comparison uses `RunResult.CompareEndless` (best first). More cleared stages win. At equal progress, compare lower adjusted time through the last clear, excluding the unfinished stage. Zero-clear runs tie. The full time through death remains visible. Finite mode and official leaderboard rules are undecided.
+
+### Time Knots experiment
+
+The name, placement, frequency and two-second credit are prototype choices. Each Game stage offers two chances. The first falling piece carries a knot on `Unit(3)` after rotation. The third successful shot carries one at its origin, on the shooter's row. Look for the interlocked loops on the preview and the next-shot notice after firing twice. Either side can deliver the knot. Missing a carrier spends that chance. Waiting, firing more, returning to spawn or recycling views cannot raise the four-second stage limit. Only a clear renews the offers during a run. Tutorial stays untimed.
+
+At the end of piece movement and spawning, then again after a legal step, match the runner's cell against live knots. The runner must be inside the edges and above the death row. Another piece may be supporting the runner during a crossing. Remove each matched knot and emit `KnotCollected` once for its piece ID. Apply `knot:<id>` before sampling a clear. No extra random draws or input changes are involved. Replay v3 reconstructs pickups from existing inputs but does not store the clock.
+
+For a reproducible comparison, run `GridTests.TwoStepDetourCollectsCrossingKnotAndStillClearsAtTick125`. Seed zero takes the shot knot on tick 69. Add right on 99 and left on 100 to collect the falling knot at (0, 5) and rejoin the route. Both clear on tick 125. At exactly 100 ms per tick the adjusted times are 10.5 s and 8.5 s. A detour costing two extra active seconds breaks even for one knot. This example tests feasibility only. Check actual decisions, visibility and the chime against the music with a pair before settling on tuning.
 
 ## Check
 
