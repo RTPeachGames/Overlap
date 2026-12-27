@@ -76,3 +76,7 @@ __pycache__/
 # Keep animation projects editable. Export into ignored Temp/ for previews.
 /Animation/**/*.riv
 /Animation/**/.rive/
+
+# Standalone QA runner, outside the Unity project.
+!/scripts/qa/Overlap.Qa.csproj
+/scripts/qa/bin/

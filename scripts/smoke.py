@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the Overlap Edit Mode checks on a disposable project copy."""
+"""Run the Overlap smoke checks and optional gameplay suites in a disposable copy."""
 import argparse
 import json
 import os
@@ -37,11 +37,39 @@ def check_results(path):
         raise SystemExit("Missing or non-passing smoke tests. Inspect results.xml")
 
 
+def gameplay_checks(editor, project, out):
+    suites = {
+        "EditMode": {"OverlapSmoke", "GridTests", "ControlBufferTests", "RunScoreTests",
+                     "ArenaTests", "FocusTests", "SeedSweepTests"},
+        "PlayMode": {"SceneControlsTests", "LocalControlsTests"},
+    }
+    for mode, fixtures in suites.items():
+        results, log = out / f"{mode}.xml", out / f"{mode}.log"
+        flags = ["-nographics"] if mode == "EditMode" else []
+        process = subprocess.run([
+            editor, "-batchmode", *flags, "-projectPath", project, "-runTests",
+            "-testPlatform", mode, "-testResults", results, "-logFile", log,
+        ], env={**os.environ, "OVERLAP_QA_CAPTURE": str(out)})
+        if process.returncode or not results.is_file():
+            raise SystemExit(f"{mode} exited {process.returncode}. Inspect {log} and {results}")
+        run = ET.parse(results).getroot()
+        cases = list(run.iter("test-case"))
+        missing = fixtures - {case.get("classname") for case in cases}
+        failures = [case.get("fullname") for case in cases if case.get("result") != "Passed"]
+        if missing or failures or run.get("result") != "Passed":
+            raise SystemExit(f"{mode} missing {missing}, non-passing {failures}. Inspect {results}")
+        print(f"{mode} passed {len(cases)} cases", flush=True)
+    for name in ("narrow.png", "expanded.png"):
+        if not (out / name).is_file() or not (out / name).stat().st_size:
+            raise SystemExit(f"Missing board capture {name}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rive", action="store_true",
                         help="include the pinned Rive runtime in the disposable copy")
     parser.add_argument("--check", action="store_true", help="only check package pins and Editor version")
+    parser.add_argument("--gameplay", action="store_true", help="also run Edit Mode and graphics-backed Play Mode")
     args = parser.parse_args()
     check_packages()
     version = (PROJECT / "ProjectSettings/ProjectVersion.txt").read_text().splitlines()[0].split()[1]
@@ -76,6 +104,8 @@ def main():
     if process.returncode:
         raise SystemExit(f"Unity exited {process.returncode}. Inspect editor.log and results.xml")
     check_results(results)
+    if args.gameplay:
+        gameplay_checks(editor, project, out)
     if args.rive:
         lock = json.loads((project / "Packages/packages-lock.json").read_text())
         runtime = lock["dependencies"].get("app.rive.rive-unity", {})

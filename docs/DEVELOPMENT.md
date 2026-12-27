@@ -34,6 +34,8 @@ The first command checks the Editor version and direct package locks. The second
 
 The manifest and UPM lock pin Pipeline 1.2.0, Test Framework 1.9.0, URP 17.7.0 and uGUI 2.7.0. Pipeline arrives on import. To reproduce its addition in a disposable copy missing the dependency, use `unity pipeline install --version 1.2.0 --project-path "$P"` with the Editor closed. Keep ForwardRenderer, the current camera and animation clips. Use Both for input handling with [Input System 6.7.0 controls](GRID.md#local-controls) and legacy scene graphs. Defer Renderer2D, PrimeTween and Cinemachine until a scoped consumer and compatibility test justify each change. No third-party MCP is required. Consider the existing bridge only after documenting an official tooling gap and reviewing its permissions with the lead.
 
+For deterministic seed sweeps, licensed CI, camera captures and the required paired playtest, see [gameplay QA](GAMEPLAY-QA.md). Run `python3 scripts/smoke.py --gameplay` for both Unity suites after smoke.
+
 ## Live Editor
 
 Set `OUT="$PWD/Temp/smoke-XXXXXXXX"` with the directory name printed by the smoke command. Use the same terminal for these steps. Target only your disposable copy. The graphics-backed batch Editor has no native UI. Leave out both `-quit` and `-nographics`. Keep the CLI connection local.

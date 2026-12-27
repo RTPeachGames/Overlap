@@ -1,4 +1,5 @@
 using System.Collections;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
@@ -26,6 +27,90 @@ public class SceneControlsTests : InputTestFixture
         // The scene scripts remain in Assembly-CSharp.
         var root = GameObject.Find("TetrisRoot").GetComponent("TetrisRoot");
         return (Replay)root.GetType().GetProperty("Recording").GetValue(root);
+    }
+
+    // Optional camera-only artifacts in the disposable project's evidence directory.
+    private static IEnumerator CaptureBoard(string name)
+    {
+        string output = System.Environment.GetEnvironmentVariable("OVERLAP_QA_CAPTURE");
+        if (string.IsNullOrEmpty(output)) yield break;
+        // Synchronous clears can queue both 1.83 s role animations in one frame.
+        // Keep the board at the recorded tick until the overlays have cleared.
+        yield return new WaitForSeconds(4.25f);
+        var camera = GameObject.Find("Main Camera").GetComponent<Camera>();
+        var target = RenderTexture.GetTemporary(960, 540, 24);
+        var pixels = new Texture2D(target.width, target.height, TextureFormat.RGB24, false);
+        var oldTarget = camera.targetTexture;
+        var oldActive = RenderTexture.active;
+        try
+        {
+            camera.targetTexture = target;
+            camera.Render();
+            RenderTexture.active = target;
+            pixels.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
+            File.WriteAllBytes(Path.Combine(output, name + ".png"), pixels.EncodeToPNG());
+        }
+        finally
+        {
+            camera.targetTexture = oldTarget;
+            RenderTexture.active = oldActive;
+            RenderTexture.ReleaseTemporary(target);
+            Object.Destroy(pixels);
+        }
+    }
+
+    [UnityTest]
+    public IEnumerator ReloadAfterPausedExpansionStartsNarrowWithFreshRolesAndScore()
+    {
+        yield return SceneManager.LoadSceneAsync("Game", LoadSceneMode.Additive);
+        scene = SceneManager.GetSceneByName("Game");
+        yield return null;
+        MonoBehaviour Root() => (MonoBehaviour)GameObject.Find("TetrisRoot").GetComponent("TetrisRoot");
+        LocalControls Controls()
+        {
+            var players = GameObject.Find("PlayerManager").GetComponent("PlayersManager");
+            return (LocalControls)players.GetType().GetProperty("Controls").GetValue(players);
+        }
+        var root = Root();
+        root.enabled = false;
+        var game = new GridSimulation(0);
+        root.GetType().GetField("game", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(root, game);
+        for (int stage = 1; stage <= 4; stage++)
+        {
+            var route = game.StageRoute;
+            for (int t = 0; t < route.Count; t++)
+            {
+                root.SendMessage("Advance", route[t]);
+                if (t != 79 || (stage != 2 && stage != 4)) continue;
+                yield return CaptureBoard(stage == 2 ? "narrow" : "expanded");
+                if (stage == 4) break;
+            }
+        }
+        Assert.AreEqual(6, game.Edge);
+        Assert.IsTrue(Controls().Swapped);
+        root.SendMessage("Advance", Buttons.Focus);
+        GameObject.Find("Menu").SendMessage("Pause");
+        Assert.AreEqual(RoundState.Paused, game.State);
+        root.SendMessage("EndRun");
+        Assert.IsEmpty(game.Pieces);
+        TestContext.WriteLine(game.Recording.ToString());
+        // Keep the test runner scene. Physical R and the opening graph are a manual gate.
+        yield return SceneManager.UnloadSceneAsync(scene);
+        Assert.AreEqual(1, Time.timeScale);
+        yield return SceneManager.LoadSceneAsync("Game", LoadSceneMode.Additive);
+        scene = SceneManager.GetSceneByName("Game");
+        yield return null;
+        root = Root();
+        var fresh = (GridSimulation)root.GetType().GetProperty("Game").GetValue(root);
+        var run = (RunScore)root.GetType().GetProperty("Run").GetValue(root);
+        Assert.AreNotSame(game, fresh);
+        Assert.AreEqual(3, fresh.Edge);
+        Assert.Zero(fresh.Streak);
+        Assert.IsFalse(Controls().Swapped);
+        Assert.AreEqual(1, fresh.Focus.Charges);
+        Assert.Zero(fresh.Focus.ActiveTicks);
+        Assert.Zero(run.Result.StagesCleared);
+        Assert.IsEmpty(run.Adjustments);
     }
 
     private static readonly int[] RightTicks = { 69, 76, 89, 96, 106, 110, 112, 114, 115, 117 };
