@@ -1,9 +1,7 @@
-using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
-using Random = UnityEngine.Random;
 
 public class GameManager : MonoBehaviour
 {
@@ -27,21 +25,17 @@ public class GameManager : MonoBehaviour
     public MenuController menu;
     public Transform leftEdge;
     public Transform rightEdge;
-    
-   
+
+
     // Resources
     public AudioSource switchSound;
     public AudioSource pauseSound;
     public AudioSource gameSound;
-    
+
     public Dictionary<string, AudioSource> AudioSources;
     public GameObject[] Blocks;
     public Animator cameraShake;
     public Animator switchPlayers;
-    private string nextLevelFunc = "OnLevelStart";
-
-
-
 
     private void Awake()
     {
@@ -57,18 +51,12 @@ public class GameManager : MonoBehaviour
     private void Start()
     {
         menu.UpdateMenu();
-        SetBlockImage();
         AudioSources = new Dictionary<string, AudioSource>
         {
             {"switch",switchSound},
             {"pause",pauseSound},
             {"background", gameSound}
         };
-    }
-
-    public void SetBlockImage()
-    {
-        menu.SetBlockImage(Random.Range(0, Blocks.Length));
     }
 
     private void Update()
@@ -85,24 +73,14 @@ public class GameManager : MonoBehaviour
         }
     }
 
-    public PlayingBlock GetNextBlock()
-    {
-        return menu.GetDisplayBlock();
-    }
-
-    public void NextLevel()
+    public void ShowLevel(int level)
     {
         leftEdge.Translate(Vector3.left);
         rightEdge.Translate(Vector3.right);
-        streak++;
+        streak = level;
         menu.UpdateMenu();
-        // AudioSources["switch"].Play();
-        if(streak%2==1)
-            switchPlayers.SetTrigger("SwitchTime");
-        else
-            switchPlayers.SetTrigger("SwitchPlaces");
-
-        BroadcastMessage(nextLevelFunc,SendMessageOptions.DontRequireReceiver);
+        switchPlayers.SetTrigger(level % 2 == 1 ? "SwitchTime" : "SwitchPlaces");
+        PlayersManager.Instance.OnLevelStart();
     }
 
     public void PlayerDied()
@@ -111,7 +89,7 @@ public class GameManager : MonoBehaviour
         menu.UpdateMenu();
         StartCoroutine(LoadLevel());
     }
-    
+
     private IEnumerator LoadLevel()
     {
         cameraShake.SetTrigger("camerashake");

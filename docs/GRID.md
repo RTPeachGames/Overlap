@@ -1,0 +1,52 @@
+# Overlap grid and replay v1
+
+The rules live in `Overlap/Assets/Simulation`. The assembly has no Unity references. One `GridSimulation` covers one Game or Tutorial scene, including level changes. The seed and role inputs determine the entire run. See the [jam trace](investigation/ARCHITECTURE.md) for the source measurements and [migration](investigation/MIGRATION.md) for the observed overlap.
+
+## Reproduce a run
+
+In Play Mode, read `TetrisRoot.Recording.ToString()` on the live component. After scene unload, `TetrisRoot.LastRecording` holds the previous recording in memory until the next unload or domain reload. Copy the text before leaving Play Mode. There is no automatic file write. Live scenes seed from the system tick counter once. For a known seed or a test, construct the simulation directly.
+
+```csharp
+using Overlap.Simulation;
+
+var replay = Replay.Parse("Overlap 1 0 0 21\n9 64\n10 16\n");
+var game = new GridSimulation(replay.Seed, replay.Tutorial);
+foreach (var input in replay.Inputs())
+{
+    game.Step(input);
+    // Inspect game.Events in order here. Step clears the previous tick's list.
+}
+```
+
+The example fires right on tick 10 after moving the shooter up. Tick 20 spawns a falling piece and tick 21 advances it. The header contains `Overlap VERSION SEED MODE TICKS`. Unsigned decimal seed, mode 0 for Game or 1 for Tutorial, and total duration in 100 ms ticks. Following lines contain `TICK MASK` in strictly increasing order from tick 1. Omitted ticks are idle. Numbers are decimal with one space between fields. The parser accepts LF and CRLF and rejects incompatible versions, duplicate or out-of-range ticks, and empty or oversized masks.
+
+| Role | Mask bits |
+| --- | --- |
+| Runner | Left 1, right 2, up 4, down 8 |
+| Shooter | Up 16, down 32, fire right 64 (A initially), fire left 128 (D initially) |
+
+Bits combine by OR. Recording occurs after keyboard mapping. Pause duration, scene navigation and physical key timing are outside the trace. Bump the version if changing these rules, the layout, PRNG or input encoding. The seed-zero routes in `Assets/Tests/Simulation/GridTests.cs` exercise two swaps and the tutorial goal.
+
+## Tick order and boundaries
+
+Grid X is relative to the board centre. Y is relative to the runner start. Both actors start on the edges at rows 0 and 11. Edges start at ±3 in Game and ±2 in Tutorial. The runner's starting spot is safe without a piece. The five spawn groups, shape order, offsets and rotations are pinned to the audited scene and prefab data. Never derive support from animated transforms.
+
+1. Advance existing pieces in increasing ID order. Falling pieces move down on global multiples of seven. Shots move horizontally every seven ticks from their birth. Carry the rider exactly once with its selected piece. Retire a piece when all four units reach or pass its outgoing edge or the bottom. Pieces pass through each other without settling.
+2. Resolve a carried exit before input. Either side returns the runner to spawn and consumes its move. A bottom exit at row −4 resets the tutorial runner or ends Game. Death clears the board and streak. The existing camera shake and delayed reload run in Unity.
+3. Queue vertical shooter input and accept a shot only after more than eight ticks since the last acceptance or start. On even ticks apply vertical movement first (opposites cancel), then shoot the preview, preferring right on ties. The jam's first-frame translation becomes an immediate first cell. Preserve the original leftward muzzle offset of six plus twice the streak, including Tutorial. Shooter height remains unbounded.
+4. Spawn at row 19 every 20 ticks in Game or 35 in Tutorial, relative to level start. New pieces wait for the next fall tick. Tutorial uses a vertical Row. The simulation owns one 32-bit random stream for the preview and spawns. No random calls come from views.
+5. Attempt one cardinal runner step with left, right, up, down priority. The Unity adapter retains the first press between ticks. Only occupied cells strictly between the edges and from −4 through 16 are candidates. Prefer the current support when present, then the oldest live ID. A blocked step leaves the ride intact. Check boundaries again after a step.
+6. Reaching row 16 ends Tutorial or starts the next Game level. Clear all pieces and queued shooter actions, reset actors and spawn clock, widen both edges by one, and swap the two roles. Keep the shot cooldown, preview, PRNG, IDs and global fall phase. Use the last authored lane group beyond the fifth layout to avoid an invalid lookup. Further progression and control tuning remain separate issues.
+
+`TetrisRoot` accumulates scaled frame time and applies changes every tick. `BlockSpawner` maps IDs to pooled views and returns them only on despawn. The pool grows if exhausted. Each assignment resets the displayed shape, orientation and sprite. The old trigger scripts remain inert so scene and prefab references resolve. Actors never become children of a piece. The original pause/escape graphs and audio are outside the simulation.
+
+## Check
+
+Run the [smoke command](DEVELOPMENT.md#smoke-test), then use its disposable project with the pinned Editor. Set OUT to the printed evidence directory and U to the Editor executable.
+
+```sh
+"$U" -batchmode -nographics -projectPath "$OUT/Overlap" -runTests -testPlatform EditMode \
+  -testResults "$OUT/edit.xml" -logFile "$OUT/edit.log"
+```
+
+Check the XML for both `GridTests` and `OverlapSmoke`. In Game and Tutorial compare active unit centres against `Piece.Unit(0..3)` plus the world origin, including recycled shots and rotated Squares. Check the first and second swaps, blocked input, horizontal and vertical carry, edge return, death reload and tutorial goal. Test physical keys and the known Escape interaction separately.

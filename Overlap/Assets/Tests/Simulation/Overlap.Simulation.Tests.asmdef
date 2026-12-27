@@ -1,0 +1,7 @@
+{
+    "name": "Overlap.Simulation.Tests",
+    "references": ["Overlap.Simulation"],
+    "includePlatforms": ["Editor"],
+    "optionalUnityReferences": ["TestAssemblies"],
+    "noEngineReferences": true
+}

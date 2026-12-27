@@ -1,0 +1,244 @@
+using System;
+using System.Collections.Generic;
+
+namespace Overlap.Simulation
+{
+    [Flags]
+    public enum Buttons : byte
+    {
+        None = 0, Left = 1, Right = 2, Up = 4, Down = 8,
+        ShooterUp = 16, ShooterDown = 32, FireRight = 64, FireLeft = 128
+    }
+
+    public enum Change
+    {
+        Spawn, Move, Despawn, ShooterMove, Carry, Step, Blocked,
+        Reset, LevelStart, Death, TutorialComplete
+    }
+
+    public readonly struct GridEvent
+    {
+        public readonly int Tick, PieceId;
+        public readonly Change Kind;
+        public readonly Cell Position;
+
+        internal GridEvent(int tick, Change kind, Cell position, int pieceId)
+        {
+            Tick = tick;
+            Kind = kind;
+            Position = position;
+            PieceId = pieceId;
+        }
+    }
+
+    public sealed class GridSimulation
+    {
+        // Relative to board centre X and runner spawn Y. Layout order follows BlockSpawner.
+        private static readonly int[][] Lanes =
+        {
+            new[] { 0 }, new[] { -1, 1 }, new[] { 0, 2, -2 },
+            new[] { -1, 1, 3, -3 }, new[] { 0, 2, -2, 4, -4 }
+        };
+        public const int DeathRow = -4, GoalRow = 16, SpawnRow = 19;
+        public const double TickSeconds = 0.1;
+        private const int PiecePeriod = 7;
+        private const Buttons Fire = Buttons.FireLeft | Buttons.FireRight;
+
+        private readonly List<Piece> pieces = new List<Piece>();
+        private readonly List<GridEvent> events = new List<GridEvent>();
+        private uint random;
+        private int lastId, lastFire, levelStart;
+        private Buttons pending;
+
+        public Replay Recording { get; }
+        public int Tick => Recording.Ticks;
+        public bool Tutorial => Recording.Tutorial;
+        public int Streak { get; private set; }
+        public int Edge => Tutorial ? 2 : 3 + Streak;
+        public Cell Runner { get; private set; }
+        public Cell Shooter { get; private set; }
+        public int SupportId { get; private set; }
+        public Shape Preview { get; private set; }
+        public bool Finished { get; private set; }
+        public IReadOnlyList<Piece> Pieces { get; }
+        // Valid until the next Step. Consume in order, even during frame catch-up.
+        public IReadOnlyList<GridEvent> Events { get; }
+
+        public GridSimulation(uint seed, bool tutorial = false)
+        {
+            Recording = new Replay(seed, tutorial);
+            Pieces = pieces.AsReadOnly();
+            Events = events.AsReadOnly();
+            random = seed;
+            Preview = (Shape)Next(5);
+            ResetActors();
+        }
+
+        private int Next(int count)
+        {
+            // Fixed 32-bit LCG, including seed zero. Use high bits for small ranges.
+            random = unchecked(1664525u * random + 1013904223u);
+            return (int)(((ulong)random * (uint)count) >> 32);
+        }
+
+        private void Emit(Change kind, Cell position, int id = 0) =>
+            events.Add(new GridEvent(Tick, kind, position, id));
+
+        private void ResetActors()
+        {
+            Runner = new Cell(Edge, 0);
+            SupportId = 0;
+            Shooter = new Cell(-Edge, 11);
+            pending = Buttons.None;
+        }
+
+        public void Step(Buttons input = Buttons.None)
+        {
+            events.Clear();
+            if (Finished) return;
+            Recording.Append(input);
+            MovePieces();
+            if (SupportId != 0 && ResolveBoundary())
+            {
+                if (Finished) return;
+                // Edge/tutorial reset consumes the runner action only.
+                input &= Fire | Buttons.ShooterUp | Buttons.ShooterDown;
+            }
+
+            UpdateShooter(input);
+            if ((Tick - levelStart) % (Tutorial ? 35 : 20) == 0)
+            {
+                int[] lanes = Lanes[Math.Min(Streak, Lanes.Length - 1)];
+                int x = lanes[Next(lanes.Length)];
+                Spawn(Tutorial ? Shape.Row : (Shape)Next(5), Tutorial ? 1 : Next(4),
+                    new Cell(x, SpawnRow), new Cell(0, -1));
+            }
+
+            Cell delta;
+            if ((input & Buttons.Left) != 0) delta = new Cell(-1, 0);
+            else if ((input & Buttons.Right) != 0) delta = new Cell(1, 0);
+            else if ((input & Buttons.Up) != 0) delta = new Cell(0, 1);
+            else if ((input & Buttons.Down) != 0) delta = new Cell(0, -1);
+            else return;
+
+            Cell target = Runner + delta;
+            int id = SupportAt(target);
+            if (id == 0)
+            {
+                Emit(Change.Blocked, target);
+                return;
+            }
+
+            Runner = target;
+            SupportId = id;
+            Emit(Change.Step, Runner, id);
+            ResolveBoundary();
+        }
+
+        // Pieces pass through each other. Keep an existing ride, otherwise oldest wins.
+        public int SupportAt(Cell target)
+        {
+            if (Math.Abs((long)target.X) >= Edge || target.Y < DeathRow || target.Y > GoalRow)
+                return 0;
+            int first = 0;
+            foreach (Piece piece in pieces)
+            {
+                for (int i = 0; i < 4; i++)
+                {
+                    Cell c = piece.Unit(i);
+                    if (c.X != target.X || c.Y != target.Y) continue;
+                    if (piece.Id == SupportId) return piece.Id;
+                    if (first == 0) first = piece.Id;
+                    break;
+                }
+            }
+            return first;
+        }
+
+        private void MovePieces()
+        {
+            for (int i = 0; i < pieces.Count; i++)
+            {
+                Piece piece = pieces[i];
+                int clock = piece.Falling ? Tick : Tick - piece.Born;
+                if (clock % PiecePeriod != 0) continue;
+                pieces[i] = piece = piece.Advance();
+                Emit(Change.Move, piece.Origin, piece.Id);
+                if (SupportId == piece.Id)
+                {
+                    Runner += piece.Velocity;
+                    Emit(Change.Carry, Runner, piece.Id);
+                }
+                if (!piece.HasExited(Edge)) continue;
+                Emit(Change.Despawn, piece.Origin, piece.Id);
+                pieces.RemoveAt(i--);
+            }
+        }
+
+        private void UpdateShooter(Buttons input)
+        {
+            pending |= input & (Buttons.ShooterUp | Buttons.ShooterDown);
+            if ((input & Fire) != 0 && Tick - lastFire > 8)
+            {
+                pending |= input & Fire;
+                lastFire = Tick;
+            }
+            if (Tick % 2 != 0) return;
+
+            int dy = ((pending & Buttons.ShooterUp) != 0 ? 1 : 0)
+                   - ((pending & Buttons.ShooterDown) != 0 ? 1 : 0);
+            if (dy != 0)
+            {
+                Shooter += new Cell(0, dy);
+                Emit(Change.ShooterMove, Shooter);
+            }
+            if ((pending & Fire) != 0)
+            {
+                bool right = (pending & Buttons.FireRight) != 0;
+                // The jam shoots from x + 6 even on the narrower tutorial board.
+                var muzzle = Shooter + new Cell(right ? 0 : 6 + 2 * Streak, 0);
+                var velocity = new Cell(right ? 1 : -1, 0);
+                Spawn(Preview, 0, muzzle + velocity, velocity);
+                Preview = (Shape)Next(5);
+            }
+            pending = Buttons.None;
+        }
+
+        private void Spawn(Shape shape, int turns, Cell origin, Cell velocity)
+        {
+            var piece = new Piece(++lastId, shape, turns, origin, velocity, Tick);
+            pieces.Add(piece);
+            Emit(Change.Spawn, origin, piece.Id);
+        }
+
+        private bool ResolveBoundary()
+        {
+            if (Math.Abs(Runner.X) >= Edge || (Tutorial && Runner.Y <= DeathRow))
+            {
+                Runner = new Cell(Edge, 0);
+                SupportId = 0;
+                Emit(Change.Reset, Runner);
+                return true;
+            }
+            if (Runner.Y > DeathRow && Runner.Y < GoalRow) return false;
+
+            foreach (Piece piece in pieces) Emit(Change.Despawn, piece.Origin, piece.Id);
+            pieces.Clear();
+            SupportId = 0;
+            if (Runner.Y <= DeathRow || Tutorial)
+            {
+                Streak = 0;
+                Finished = true;
+                Emit(Tutorial ? Change.TutorialComplete : Change.Death, Runner);
+            }
+            else
+            {
+                Streak++;
+                levelStart = Tick;
+                ResetActors();
+                Emit(Change.LevelStart, Runner);
+            }
+            return true;
+        }
+    }
+}

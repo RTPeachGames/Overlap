@@ -1,60 +1,50 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
+using Overlap.Simulation;
 using UnityEngine;
-using Random = UnityEngine.Random;
 
+// Binds live simulation IDs to views. Scene lanes remain serialized for parity checks.
 public class BlockSpawner : MonoBehaviour
 {
-    public bool inTutorial = false;
+    public bool inTutorial;
     [Serializable]
     public class Levels
     {
         public Transform[] spawnPoints;
     }
-    [SerializeField] float interval = 0.5f;
-    private float timer;
-    private ObjectPooling pooler;
     [SerializeField] private List<Levels> spawnPoints;
-    
-    // Start is called before the first frame update
-    void Start()
+
+    private readonly Dictionary<int, BlockManager> views = new Dictionary<int, BlockManager>();
+    private ObjectPooling pool;
+    private Sprite shotSprite;
+
+    public void Initialize(ObjectPooling pool, Sprite shotSprite)
     {
-        pooler = ObjectPooling.Instance;
-    }
-    public void OnLevelStart()
-    {
-        timer = 0;
+        this.pool = pool;
+        this.shotSprite = shotSprite;
+        pool.Initialize();
     }
 
-    // Update is called once per frame
-    void Update()
+    public void Draw(IReadOnlyList<Piece> pieces, Vector3 origin)
     {
-        if (timer > interval)
+        for (int i = 0; i < pieces.Count; i++)
         {
-            Spawn();
-            timer -= interval;
+            Piece piece = pieces[i];
+            if (!views.TryGetValue(piece.Id, out BlockManager view))
+            {
+                view = pool.Acquire();
+                views.Add(piece.Id, view);
+                view.Show(piece, shotSprite);
+            }
+            view.transform.position = origin + new Vector3(piece.Origin.X, piece.Origin.Y);
         }
-
-        timer += Time.deltaTime;
     }
-    
-    
 
-    private void Spawn()
+    public void Release(int id)
     {
-        
-        var currentLevel = spawnPoints[GameManager.Instance.Streak];
-        Transform[] spawnPointsAvailable = currentLevel.spawnPoints;
-
-        var rnd = spawnPointsAvailable[Random.Range(0,spawnPointsAvailable.Length)];
-        var block = pooler.SpawnFromPool("Block", rnd.position, Quaternion.identity);
-        var bm = block.GetComponent<BlockManager>();
-        if (inTutorial)
-        {
-            bm.inTutorial = true;
-        }
-
-        // Version2.SharedInstance.GetPooledObject(transform.position, Quaternion.identity);
+        // A shot spawned and cleared by a win on the same tick never needed a view.
+        if (!views.TryGetValue(id, out BlockManager view)) return;
+        views.Remove(id);
+        pool.Release(view);
     }
 }
