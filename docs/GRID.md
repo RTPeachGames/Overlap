@@ -55,7 +55,7 @@ Action callbacks retain press edges through release, even within one frame. The 
 Grid X is relative to the board centre. Y is relative to the runner start. Both actors start on the edges at rows 0 and 11. Edges start at ±3 in Game and ±2 in Tutorial. The runner's starting spot is safe without a piece. The five spawn groups, shape order, offsets and rotations are pinned to the audited scene and prefab data. Never derive support from animated transforms.
 
 1. Advance existing pieces in increasing ID order. Falling pieces move down on global multiples of seven. Shots move horizontally every seven ticks from their birth. Carry the rider exactly once with its selected piece. Retire a piece when all four units reach or pass its outgoing edge or the bottom. Pieces pass through each other without settling.
-2. Resolve a carried exit before input. Either side returns the runner to spawn and consumes its move. A bottom exit at row −4 resets the tutorial runner or ends Game. Death clears the board and streak. Unity reloads Game after 0.1 seconds of real time, with an optional camera shake.
+2. Resolve a carried exit before input. Either side returns the runner to spawn and consumes its move. A bottom exit at row −4 resets the tutorial runner or ends Game. Death clears the board and streak. Game shows the frozen run result with an optional camera shake.
 3. Only even ticks take shooter commands. Move first within rows −3 through 16 (above death through goal), then fire the preview if the cooldown allows. A raw replay mask with both vertical bits cancels movement and both firing bits prefer right. The jam's first-frame translation becomes an immediate first cell. Preserve the original leftward muzzle offset of six plus twice the streak, including Tutorial.
 4. Spawn at row 19 every 20 ticks in Game or 35 in Tutorial, relative to level start. New pieces wait for the next fall tick. Tutorial uses a vertical Row. The simulation owns one 32-bit random stream for the preview and spawns. No random calls come from views.
 5. Attempt one cardinal runner step with left, right, up, down priority. Only occupied cells strictly between the edges and from −4 through 16 are candidates. Prefer the current support when present, then the oldest live ID. A blocked step leaves the ride intact. Check boundaries again after a step.
@@ -69,6 +69,16 @@ A new board is `Ready`. Its first tick enters `Active`. A goal records `Success`
 
 Escape toggles `Paused` in Game and Tutorial. The music graph no longer loads Game on Escape. Pause preserves the current board and freezes its clock. Resume restores the prior state. R retires all active views and returns to Opening Screen, including from pause. Scene exits restore normal time so the scaled opening timer can run.
 
+## Run scoring prototype
+
+Game starts a fresh `TetrisRoot.Run` when the board becomes playable. Tutorial is untimed. Death holds results until Space reloads Game or R returns to Opening Screen. Retry creates a new clock, adjustment log, stage count and board. No score is persisted.
+
+The clock uses `Time.unscaledTimeAsDouble` and measures active intervals independently of board ticks. Both Ready and Active accept input, including during the cosmetic swap animation. Success and Transition are instantaneous in v3. A future noninteractive handoff must report its start and end to `RunScore.Observe`, just like pause. Repeated samples in one frame add no time. A slower board still costs full real time. Replay v3 reproduces the board only and cannot reconstruct real elapsed time.
+
+Call `Run.TryAdjust(eventId, deltaMs)` once per scoring event with a stable run-unique ID. Negative milliseconds credit a collectible, positive milliseconds add a penalty. Duplicate IDs and inactive events are ignored. `Adjustments` exposes the accepted entries in order. Pickups, Focus and penalty triggers have no tuning or live sources in this issue.
+
+The HUD and results show raw elapsed time, signed bonuses and penalties, and adjusted time. Round the elapsed total to milliseconds, subtract bonuses, add penalties and floor the result at zero. Endless comparison uses `RunResult.CompareEndless` (best first). More cleared stages win. At equal progress, compare lower adjusted time through the last clear, excluding the unfinished stage. Zero-clear runs tie. The full time through death remains visible. Finite mode and official leaderboard rules are undecided.
+
 ## Check
 
 Run the [smoke command](DEVELOPMENT.md#smoke-test), then use its disposable project with the pinned Editor. Set OUT to the printed evidence directory and U to the Editor executable.
@@ -80,4 +90,4 @@ Run the [smoke command](DEVELOPMENT.md#smoke-test), then use its disposable proj
   -testResults "$OUT/play.xml" -logFile "$OUT/play.log"
 ```
 
-Check Edit Mode XML for `GridTests`, `ControlBufferTests` and `OverlapSmoke`. Play Mode runs `LocalControlsTests` and `SceneControlsTests` with a simulated keyboard and two gamepads. The scene tests call Pause, force both role assignments and drive a seed-zero goal with the animation reference removed and duplicate notifications. In Game and Tutorial compare active unit centres against `Piece.Unit(0..3)` plus the world origin, including recycled shots and rotated Squares. Check the first and second swaps, blocked input, horizontal and vertical carry, edge return, death reload and tutorial goal. Test physical keys separately, including Escape twice and R while paused followed by Space on the opening screen.
+Check Edit Mode XML for `GridTests`, `ControlBufferTests`, `RunScoreTests` and `OverlapSmoke`. Play Mode runs `LocalControlsTests` and `SceneControlsTests` with a simulated keyboard and two gamepads. The scene tests call Pause, force both role assignments and drive a seed-zero goal with the animation reference removed and duplicate notifications. The scoring test models slow motion at quarter speed, injects adjustments and rides a falling piece to death. In Game and Tutorial compare active unit centres against `Piece.Unit(0..3)` plus the world origin, including recycled shots and rotated Squares. Check the first and second swaps, blocked input, horizontal and vertical carry, edge return, death results, Space retry and tutorial goal. Test physical keys separately, including Escape twice and R while paused followed by Space on the opening screen.

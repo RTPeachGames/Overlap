@@ -14,6 +14,7 @@ public class TetrisRoot : MonoBehaviour
     private double elapsed;
 
     public GridSimulation Game => game;
+    public RunScore Run { get; private set; }
     public Replay Recording => game.Recording;
     public static Replay LastRecording { get; private set; }
 
@@ -30,6 +31,20 @@ public class TetrisRoot : MonoBehaviour
         origin = new Vector3((runner.Spawn.x + shooter.Spawn.x) / 2, runner.Spawn.y, runner.Spawn.z);
         manager.menu.SetBlockImage((int)game.Preview);
         Draw();
+        if (!game.Tutorial)
+        {
+            Run = new RunScore();
+            SampleRun();
+        }
+    }
+
+    // Unity supplies a single unscaled, double-precision timestamp for the whole frame.
+    private void SampleRun()
+    {
+        if (Run == null) return;
+        var state = Time.timeScale == 0 && !game.Finished ? RoundState.Paused : game.State;
+        Run.Observe(Time.unscaledTimeAsDouble, state, game.Streak);
+        GameManager.Instance.menu.ShowTime(Run.Result);
     }
 
     private void OnDestroy()
@@ -41,12 +56,14 @@ public class TetrisRoot : MonoBehaviour
     {
         controls.Clear();
         game.SetPaused(paused);
+        SampleRun();
     }
 
     public void EndRun()
     {
         controls.Clear();
         game.EndRun();
+        SampleRun();
         ReleaseViews();
     }
 
@@ -60,6 +77,7 @@ public class TetrisRoot : MonoBehaviour
     private void LateUpdate()
     {
         if (game.Finished) return;
+        SampleRun();
         if (game.State == RoundState.Paused || Time.timeScale == 0)
         {
             controls.Clear();
@@ -78,6 +96,7 @@ public class TetrisRoot : MonoBehaviour
     {
         Shape previous = game.Preview;
         game.Step(buttons);
+        SampleRun();
         var manager = GameManager.Instance;
         ReleaseViews();
         if (game.Preview != previous) manager.menu.SetBlockImage((int)game.Preview);

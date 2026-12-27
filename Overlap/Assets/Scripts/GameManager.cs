@@ -1,4 +1,3 @@
-using System.Collections;
 using System.Collections.Generic;
 using Overlap.Simulation;
 using UnityEngine;
@@ -25,7 +24,7 @@ public class GameManager : MonoBehaviour
     private TetrisRoot board;
     private int displayedLevel;
     private bool loading;
-    private Coroutine deathReload;
+    private bool showingResults;
 
     private void Awake()
     {
@@ -63,6 +62,7 @@ public class GameManager : MonoBehaviour
     private void Update()
     {
         if (Input.GetKeyDown(KeyCode.R)) RestartGame();
+        else if (showingResults && Input.GetKeyDown(KeyCode.Space)) RetryRun();
         else if (Input.GetKeyDown(KeyCode.Escape)) TogglePause();
     }
 
@@ -70,8 +70,8 @@ public class GameManager : MonoBehaviour
     {
         if (loading || board.Game == null || board.Game.Finished) return;
         bool paused = board.Game.State != RoundState.Paused;
-        board.SetPaused(paused);
         Time.timeScale = paused ? 0 : 1;
+        board.SetPaused(paused);
         menu.ShowPause(paused);
     }
 
@@ -91,17 +91,15 @@ public class GameManager : MonoBehaviour
 
     public void PlayerDied()
     {
-        if (loading || deathReload != null || board.Game.State != RoundState.Death) return;
-        menu.UpdateMenu();
-        deathReload = StartCoroutine(ReloadAfterDeath());
+        if (loading || showingResults || board.Game.State != RoundState.Death) return;
+        showingResults = true;
+        if (cameraShake && cameraShake.isActiveAndEnabled) cameraShake.SetTrigger("camerashake");
+        menu.ShowResults(board.Run.Result);
     }
 
-    private IEnumerator ReloadAfterDeath()
+    public void RetryRun()
     {
-        if (cameraShake && cameraShake.isActiveAndEnabled) cameraShake.SetTrigger("camerashake");
-        yield return new WaitForSecondsRealtime(0.1f);
-        deathReload = null;
-        LoadScene(gameObject.scene.buildIndex);
+        if (showingResults) LoadScene(gameObject.scene.buildIndex);
     }
 
     public void RestartGame() => LoadScene(0);
@@ -111,7 +109,6 @@ public class GameManager : MonoBehaviour
     {
         if (loading) return;
         loading = true;
-        if (deathReload != null) StopCoroutine(deathReload);
         board.EndRun();
         Time.timeScale = 1;
         menu.ShowPause(false);

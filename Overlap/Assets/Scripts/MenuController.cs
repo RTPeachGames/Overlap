@@ -1,3 +1,4 @@
+using Overlap.Simulation;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -8,6 +9,8 @@ public class MenuController : MonoBehaviour
    [SerializeField] private Image PauseImage;
    [SerializeField] private TextMeshProUGUI streaksText;
    private int currentImage;
+   private TextMeshProUGUI timer;
+   private long shownTenth = -1, shownBonus, shownPenalty;
 
    private void Awake()
    {
@@ -27,15 +30,26 @@ public class MenuController : MonoBehaviour
       streaksText.fontSizeMin = 10;
       streaksText.fontSizeMax = 36;
       streaksText.outlineWidth = 0.18f;
+
+      timer = Instantiate(streaksText, transform);
+      timer.name = "RunTime";
+      timer.raycastTarget = false;
+      timer.OnPreRenderText += SupplyLegacyFontScale;
+      timer.lineSpacing = 10;
+      timer.rectTransform.anchorMin = new Vector2(0.735f, 0.60f);
+      timer.rectTransform.anchorMax = new Vector2(0.975f, 0.83f);
+      timer.rectTransform.offsetMin = timer.rectTransform.offsetMax = Vector2.zero;
+      timer.text = "";
    }
 
    private void OnDestroy()
    {
       if (streaksText) streaksText.OnPreRenderText -= SupplyLegacyFontScale;
+      if (timer) timer.OnPreRenderText -= SupplyLegacyFontScale;
    }
 
    // The jam TMP_SDF shader reads TEXCOORD1.y. uGUI 2.7 writes the signed
-   // glyph scale to TEXCOORD0.w. Adapt just this label, leaving shared assets intact.
+   // glyph scale to TEXCOORD0.w. Adapt the labels, leaving shared assets intact.
    private static void SupplyLegacyFontScale(TMP_TextInfo text)
    {
       foreach (var mesh in text.meshInfo)
@@ -74,6 +88,53 @@ public class MenuController : MonoBehaviour
    public void ShowPause(bool paused)
    {
       if (PauseImage) PauseImage.gameObject.SetActive(paused);
+   }
+
+   // Keep moving digits steady without widening the separators.
+   private static string Clock(long ms) =>
+      $"<mspace=0.65em>{ms / 60000:00}</mspace>:<mspace=0.65em>{ms / 1000 % 60:00}</mspace>." +
+      $"<mspace=0.65em>{ms % 1000:000}</mspace>";
+
+   private static string Seconds(long ms) =>
+      System.FormattableString.Invariant($"{ms / 1000.0:+0.###;-0.###;0}s");
+
+   private static string Breakdown(RunResult score) =>
+      $"Elapsed  {Clock(score.ElapsedMs)}\nBonus  {Seconds(-score.BonusMs)}\n" +
+      $"Penalty  {Seconds(score.PenaltyMs)}\n<color=#96FFE0>Adjusted  {Clock(score.AdjustedMs)}</color>";
+
+   public void ShowTime(RunResult score)
+   {
+      if (!timer || !streaksText.enabled) return;
+      if (shownTenth == score.ElapsedMs / 100 && shownBonus == score.BonusMs && shownPenalty == score.PenaltyMs)
+         return;
+      shownTenth = score.ElapsedMs / 100;
+      shownBonus = score.BonusMs;
+      shownPenalty = score.PenaltyMs;
+      timer.text = Breakdown(score);
+   }
+
+   public void ShowResults(RunResult score)
+   {
+      streaksText.enabled = false;
+      var panel = new GameObject("RunResults", typeof(RectTransform), typeof(UnityEngine.UI.Image))
+         .GetComponent<UnityEngine.UI.Image>();
+      panel.transform.SetParent(transform, false);
+      panel.color = new Color32(23, 18, 45, 255);
+      panel.raycastTarget = false;
+      panel.rectTransform.anchorMin = new Vector2(0.23f, 0.16f);
+      panel.rectTransform.anchorMax = new Vector2(0.77f, 0.84f);
+      panel.rectTransform.offsetMin = panel.rectTransform.offsetMax = Vector2.zero;
+      var rect = timer.rectTransform;
+      rect.SetParent(panel.transform, false);
+      rect.anchorMin = new Vector2(0.05f, 0.07f);
+      rect.anchorMax = new Vector2(0.95f, 0.93f);
+      rect.offsetMin = rect.offsetMax = Vector2.zero;
+      timer.alignment = TextAlignmentOptions.Center;
+      timer.fontSizeMax = 48;
+      string split = score.StagesCleared == 0 ? "--" : Clock(score.LastClearAdjustedMs);
+      timer.text = $"<size=125%>RUN RESULTS</size>\nStages cleared  {score.StagesCleared}\n\n" +
+                   $"{Breakdown(score)}\n<size=85%><color=#C7C4E1>Last clear (adjusted)  {split}</color></size>\n\n" +
+                   "<color=#96FFE0>Space</color>  Retry      <color=#96FFE0>R</color>  Menu";
    }
 
    public void UpdateMenu()

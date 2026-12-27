@@ -28,6 +28,66 @@ public class SceneControlsTests : InputTestFixture
         return (Replay)root.GetType().GetProperty("Recording").GetValue(root);
     }
 
+    private static readonly int[] RightTicks = { 69, 76, 89, 96, 106, 110, 112, 114, 115, 117 };
+    private static readonly int[] UpTicks = { 63, 66, 85, 86, 95, 109, 111, 113, 116, 118, 120, 121, 122, 123, 124 };
+
+    private static Buttons FirstStage(int tick)
+    {
+        Buttons input = Buttons.None;
+        if (tick <= 22 && tick % 2 == 0) input |= Buttons.ShooterDown;
+        if (tick >= 22 && tick % 10 == 2) input |= Buttons.FireLeft;
+        if (tick >= 24 && tick % 10 == 4) input |= Buttons.ShooterUp;
+        if (tick == 35 || tick == 119) input |= Buttons.Left;
+        if (RightTicks.Contains(tick)) input |= Buttons.Right;
+        if (UpTicks.Contains(tick)) input |= Buttons.Up;
+        return input;
+    }
+
+    [UnityTest]
+    public IEnumerator RunClockIgnoresBoardSpeedAndFreezesOnPauseAndDeath()
+    {
+        yield return SceneManager.LoadSceneAsync("Game", LoadSceneMode.Additive);
+        scene = SceneManager.GetSceneByName("Game");
+        yield return null;
+        var root = GameObject.Find("TetrisRoot").GetComponent("TetrisRoot");
+        var run = (RunScore)root.GetType().GetProperty("Run").GetValue(root);
+        var menu = GameObject.Find("Menu");
+        var label = GameObject.Find("RunTime").GetComponent("TextMeshProUGUI");
+        string Text() => (string)label.GetType().GetProperty("text").GetValue(label);
+        menu.SendMessage("Pause");
+        long paused = run.Result.ElapsedMs;
+        yield return new WaitForSecondsRealtime(0.15f);
+        Assert.AreEqual(paused, run.Result.ElapsedMs);
+        menu.SendMessage("Pause");
+        double start = Time.unscaledTimeAsDouble;
+        Time.timeScale = 0.25f; // Model slow motion without introducing a Focus mechanic.
+        Assert.IsTrue(run.TryAdjust("cell", -2000));
+        Assert.IsFalse(run.TryAdjust("cell", -2000));
+        Assert.IsTrue(run.TryAdjust("penalty", 500));
+        yield return new WaitForSecondsRealtime(0.4f);
+        menu.SendMessage("Pause");
+        Assert.AreEqual((Time.unscaledTimeAsDouble - start) * 1000, run.Result.ElapsedMs - paused, 1);
+        StringAssert.Contains("Bonus  -2s", Text());
+        StringAssert.Contains("Penalty  +0.5s", Text());
+        menu.SendMessage("Pause");
+
+        // Ride a falling piece to the bottom. All injected ticks share one frame.
+        var game = new GridSimulation(0);
+        root.GetType().GetField("game", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(root, game);
+        long before = run.Result.ElapsedMs;
+        for (int tick = 1; tick <= 236 && !game.Finished; tick++)
+            root.SendMessage("Advance", tick <= 116 ? FirstStage(tick) : Buttons.None);
+        Assert.AreEqual(RoundState.Death, game.State);
+        yield return new WaitForSecondsRealtime(0.2f);
+        Assert.AreEqual(before, run.Result.ElapsedMs);
+        StringAssert.Contains("RUN RESULTS", Text());
+        StringAssert.Contains("Stages cleared  0", Text());
+        StringAssert.Contains("Elapsed", Text());
+        StringAssert.Contains("Adjusted", Text());
+        Canvas.ForceUpdateCanvases();
+        Assert.IsFalse((bool)label.GetType().GetProperty("isTextOverflowing").GetValue(label));
+    }
+
     [UnityTest]
     public IEnumerator GoalWithAnimationDisabledReleasesViewsAndIgnoresDuplicateSignals()
     {
@@ -59,18 +119,9 @@ public class SceneControlsTests : InputTestFixture
         Assert.Zero(ActiveViews());
         var game = new GridSimulation(0);
         root.GetType().GetField("game", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(root, game);
-        int[] right = { 69, 76, 89, 96, 106, 110, 112, 114, 115, 117 };
-        int[] up = { 63, 66, 85, 86, 95, 109, 111, 113, 116, 118, 120, 121, 122, 123, 124 };
         for (int tick = 1; tick < 125; tick++)
         {
-            Buttons input = Buttons.None;
-            if (tick <= 22 && tick % 2 == 0) input |= Buttons.ShooterDown;
-            if (tick >= 22 && tick % 10 == 2) input |= Buttons.FireLeft;
-            if (tick >= 24 && tick % 10 == 4) input |= Buttons.ShooterUp;
-            if (tick == 35 || tick == 119) input |= Buttons.Left;
-            if (right.Contains(tick)) input |= Buttons.Right;
-            if (up.Contains(tick)) input |= Buttons.Up;
-            root.SendMessage("Advance", input);
+            root.SendMessage("Advance", FirstStage(tick));
             Assert.AreEqual(game.Pieces.Count, ActiveViews());
         }
         Assert.Greater(ActiveViews(), 0);
@@ -82,6 +133,8 @@ public class SceneControlsTests : InputTestFixture
         manager.SendMessage("ShowLevel", 1);
         manager.SendMessage("ShowLevel", 2);
         Assert.AreEqual(1, game.Streak);
+        var run = (RunScore)root.GetType().GetProperty("Run").GetValue(root);
+        Assert.AreEqual(1, run.Result.StagesCleared);
         Assert.AreEqual(start + 1, edge.position.x, 0.001f);
         Assert.AreEqual(initialShooter, runner.sprite);
         Assert.AreEqual(initialRunner, shooter.sprite);
