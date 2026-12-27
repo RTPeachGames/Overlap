@@ -1,0 +1,5 @@
+{
+    "name": "Overlap.EditorTests",
+    "includePlatforms": ["Editor"],
+    "optionalUnityReferences": ["TestAssemblies"]
+}

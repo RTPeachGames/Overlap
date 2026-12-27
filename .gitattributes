@@ -1,0 +1,6 @@
+# New layered art and editable binary motion sources only.
+*.psd filter=lfs diff=lfs merge=lfs -text
+*.psb filter=lfs diff=lfs merge=lfs -text
+*.blend filter=lfs diff=lfs merge=lfs -text
+*.rev filter=lfs diff=lfs merge=lfs -text
+*.rml text eol=lf

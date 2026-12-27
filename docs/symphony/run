@@ -1,0 +1,38 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+
+script_dir="$(cd "$(dirname "$0")" && pwd)"
+export OVERLAP_BASE_REPO="$(git -C "$script_dir" rev-parse --show-toplevel)"
+branch="$(git -C "$OVERLAP_BASE_REPO" branch --show-current)"
+test "$branch" = modernization || { echo "Switch to the local modernization integration branch first." >&2; exit 1; }
+git -C "$OVERLAP_BASE_REPO" cat-file -e HEAD:docs/investigation/BASELINE.md || { echo "Complete and commit the investigation first; see KICKOFF.md." >&2; exit 1; }
+test -z "$(git -C "$OVERLAP_BASE_REPO" status --porcelain)" || { echo "Integration checkout must be clean." >&2; exit 1; }
+
+command -v codex >/dev/null
+command -v gh >/dev/null
+binary="${SYMPHONY_BIN:-$HOME/Repos/PuzzleMaker/Symphony-local/symphony-v0.0.3-macos_arm64}"
+test -x "$binary" || { echo "Set SYMPHONY_BIN to your verified existing Apple Silicon Symphony executable." >&2; exit 1; }
+binary="$(cd "$(dirname "$binary")" && pwd)/$(basename "$binary")"
+expected=b85d78b25cd5cacff92424416f6a3af7cafee5d675f56b5cd26d22d601c2026d
+actual="$(shasum -a 256 "$binary" | awk '{print $1}')"
+test "$actual" = "$expected" || { echo "Binary checksum differs from the pinned PuzzleMaker v0.0.3 release. Review compatibility before changing the pin." >&2; exit 1; }
+port="${OVERLAP_SYMPHONY_PORT:-41732}"
+[[ "$port" =~ ^[1-9][0-9]{3,4}$ ]] && (( port >= 1024 && port <= 65535 )) || { echo "Invalid Overlap port." >&2; exit 1; }
+if command -v lsof >/dev/null && lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then
+  echo "Overlap dashboard port $port is occupied; inspect the existing session." >&2
+  exit 1
+fi
+
+export GITHUB_TOKEN="${GITHUB_TOKEN:-$(gh auth token --hostname github.com)}"
+test -n "$GITHUB_TOKEN"
+runtime="${OVERLAP_SYMPHONY_HOME:-$HOME/Repos/Overlap/Symphony-local}"
+mkdir -p "$runtime/logs"
+cd "$runtime"
+cp "$script_dir/workflow.md" "$PWD/workflow.md"
+echo "Watching RTPeachGames/Overlap for reviewed issues labeled symphony."
+echo "Dashboard: http://127.0.0.1:$port/; local runtime: $PWD"
+exec "$binary" \
+  --i-understand-that-this-will-be-running-without-the-usual-guardrails \
+  --port "$port" --logs-root "$PWD/logs" "$PWD/workflow.md"

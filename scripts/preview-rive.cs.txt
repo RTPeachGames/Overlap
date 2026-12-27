@@ -1,0 +1,21 @@
+// For Pipeline script eval in a disposable Play Mode session only.
+if (!UnityEngine.Application.isPlaying) throw new System.Exception("Enter Play Mode first");
+var asset = UnityEditor.AssetDatabase.LoadAssetAtPath<Rive.Asset>("Assets/role-swap.riv");
+if (asset == null) throw new System.Exception("Check the .riv export and Unity import");
+
+var canvas = new UnityEngine.GameObject("Preview", typeof(UnityEngine.Canvas));
+canvas.GetComponent<UnityEngine.Canvas>().renderMode = UnityEngine.RenderMode.ScreenSpaceOverlay;
+canvas.GetComponent<UnityEngine.Canvas>().sortingOrder = 100;
+var size = new UnityEngine.Vector2(320, 160);
+var panel = new UnityEngine.GameObject("Panel", typeof(UnityEngine.RectTransform),
+    typeof(Rive.Components.RivePanel), typeof(Rive.Components.RiveCanvasRenderer));
+panel.transform.SetParent(canvas.transform, false);
+panel.GetComponent<UnityEngine.RectTransform>().sizeDelta = size;
+panel.GetComponent<Rive.Components.RiveCanvasRenderer>().PointerInputMode =
+    Rive.Components.PointerInputMode.DisablePointerInput;
+var widget = new UnityEngine.GameObject("Widget", typeof(UnityEngine.RectTransform),
+    typeof(Rive.Components.RiveWidget));
+widget.transform.SetParent(panel.transform, false);
+widget.GetComponent<UnityEngine.RectTransform>().sizeDelta = size;
+widget.GetComponent<Rive.Components.RiveWidget>().Load(asset);
+return asset.name;

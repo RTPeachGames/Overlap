@@ -1,0 +1,4 @@
+{
+    "name": "Overlap.Controls",
+    "references": ["Overlap.Simulation", "Unity.InputSystem"]
+}

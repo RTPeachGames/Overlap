@@ -1,5 +1,3 @@
-using System;
-using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -14,46 +12,25 @@ public class ObjectPooling : MonoBehaviour
     }
 
     public List<Pool> pools;
-    public Dictionary<string, Queue<GameObject>> PoolDictionary;
-    public static ObjectPooling Instance;
+    private readonly Queue<BlockManager> free = new Queue<BlockManager>();
+    private BlockManager prefab;
 
-    private void Awake()
+    public void Initialize()
     {
-        Instance = this;
+        Pool blocks = pools.Find(p => p.tag == "Block");
+        prefab = blocks.prefab.GetComponent<BlockManager>();
+        for (int i = 0; i < blocks.size; i++) Release(Instantiate(prefab, transform));
     }
 
-    void Start()
+    public BlockManager Acquire()
     {
-        PoolDictionary = new Dictionary<string, Queue<GameObject>>();
-        foreach (Pool pool in pools)
-        {
-            Queue<GameObject> objectPool = new Queue<GameObject>();
-            for (int i = 0; i < pool.size; i++)
-            {
-                GameObject obj = Instantiate(pool.prefab,transform);
-                obj.SetActive(false);
-                objectPool.Enqueue(obj);
-            }
-        PoolDictionary.Add(pool.tag, objectPool);
-        }
+        // Never reassign a live view. A larger board can outgrow the jam prewarm count.
+        return free.Count == 0 ? Instantiate(prefab, transform) : free.Dequeue();
     }
 
-    public GameObject SpawnFromPool(string tag, Vector3 pos, Quaternion rotation)
+    public void Release(BlockManager view)
     {
-        GameObject objectSpawn = PoolDictionary[tag].Dequeue();
-        objectSpawn.SetActive(true);
-        objectSpawn.transform.position = pos;
-        objectSpawn.transform.rotation = rotation;
-        
-        IPooledObject pooledObject = objectSpawn.GetComponent<IPooledObject>();
-        if (pooledObject != null)
-        {
-            pooledObject.ObjectSPawn();
-        }
-        
-        PoolDictionary[tag].Enqueue(objectSpawn);
-
-        return objectSpawn;
-
+        view.gameObject.SetActive(false);
+        free.Enqueue(view);
     }
 }

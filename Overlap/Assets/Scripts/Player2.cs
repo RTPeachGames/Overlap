@@ -1,128 +1,41 @@
-using System.Collections;
-using System.Collections.Generic;
+using Overlap.Simulation;
 using UnityEngine;
 
 public class Player2 : MonoBehaviour
 {
-    // Movement memmory
-    private bool moveUP;
-    private bool moveDown;
-    private bool shootRight;
-    private bool shootLeft;
-    
-    // Movement Keys
-    private KeyCode _up;
-    private KeyCode _down;
-    private KeyCode _leftShot;
-    private KeyCode _rightShot;
-    
-    private int startLevelOffset = 6;
-    [SerializeField] private Transform tetrisRoot;
-    private float timer;
-    [SerializeField] private float tikTime = 0.2f;
-    [SerializeField] private float blockTikTime = 0.7f;
-
+    [SerializeField] private Sprite whiteBlock;
     [SerializeField] private Transform spawnPoint;
-    // Start is called before the first frame update
-    void Awake()
-    {
-        StartCoroutine(MoveObject());
-    }
-    
-    private void Start()
-    {
-        OnLevelStart();
-    }
-    public void OnLevelStart()
-    {
-        transform.position = spawnPoint.position;
-    }
+    // Place the meter outside the lane and within the actor's row, even at either limit.
+    private const float MeterX = -1.05f;
+    private Transform fill;
 
-    public void Update()
-    {
-        
-        if (Input.GetKeyDown(_up))
-        {
-            moveUP = true;
-        }
-        if (Input.GetKeyDown(_down))
-        {
-            moveDown = true;
-        }
-        if (Input.GetKeyDown(_leftShot) && timer>(tikTime*4))
-        {
-            shootRight = true;
-            timer = 0;
-        }
-        // if (Input.GetKeyDown(KeyCode.A))
-        // {
-        //     GameManager.Instance.menu.RotateBlockImage(false);
-        // }
-        if (Input.GetKeyDown(_rightShot) && timer>(tikTime*4))
-        {
-            shootLeft = true;
-            timer = 0;
-        }
+    public Sprite ShotSprite => whiteBlock;
+    public Vector3 Spawn => spawnPoint.position;
 
-        timer += Time.deltaTime;
+    private void Awake()
+    {
+        var actor = GetComponent<SpriteRenderer>();
+        var track = Bar(actor, "Cooldown", new Color(0.08f, 0.06f, 0.16f), 1);
+        track.localPosition = new Vector3(MeterX, 0);
+        track.localScale = new Vector3(0.36f, 1.32f, 1);
+        fill = Bar(actor, "Charge", Color.white, 2);
     }
 
-    public void TetrisUpdate()
+    private Transform Bar(SpriteRenderer actor, string label, Color color, int order)
     {
-        
-    }
-    private IEnumerator MoveObject()
-    {
-        yield return null;
-        while (true)
-        {
-            if (moveUP)
-            {
-
-                transform.Translate(Vector3.up);
-                moveUP = false;
-            }
-            if (moveDown)
-            {
-                transform.Translate(Vector3.down);
-                moveDown = false;
-            }
-
-            if (shootRight)
-            {
-                ShootBlock(Vector3.right,transform.position);
-                shootRight = false; 
-            }
-
-            if (shootLeft)
-            {
-                int offset = startLevelOffset + GameManager.Instance.Streak*2;
-                ShootBlock(Vector3.left,transform.position+new Vector3(offset,0,0));
-                shootLeft = false; 
-            }
-            yield return new WaitForSeconds(tikTime);
-        }
+        var bar = new GameObject(label).AddComponent<SpriteRenderer>();
+        bar.transform.SetParent(transform, false);
+        bar.sprite = whiteBlock;
+        bar.sortingLayerID = actor.sortingLayerID;
+        bar.sortingOrder = actor.sortingOrder + order;
+        bar.color = color;
+        return bar.transform;
     }
 
-    private void ShootBlock(Vector3 direction, Vector3 pos)
+    public void ShowCooldown(int remaining)
     {
-        var block = GameManager.Instance.GetNextBlock();
-        block = Instantiate(block, transform.parent);
-        // block.transform.SetParent(tetrisRoot);
-        block.transform.position = pos;
-        block.tag = "PlayingBlock";
-        block.direction = direction == Vector3.right;
-        block.transform.rotation = Quaternion.Euler(0, 0,block.currentRotation);
-        block.SetBlockTikTime(blockTikTime);
-        block.StartMoving(direction, playerBlock:true);
-        GameManager.Instance.SetBlockImage();
-    }
-
-    public void SetMovementKeys(KeyCode up, KeyCode down, KeyCode leftShot, KeyCode rightShot)
-    {
-        this._up = up;
-        this._down = down;
-        this._rightShot = rightShot;
-        this._leftShot = leftShot;
+        float charge = 1f - (float)remaining / GridSimulation.CooldownTicks;
+        fill.localPosition = new Vector3(MeterX, 0.58f * (charge - 1));
+        fill.localScale = new Vector3(0.2f, 1.16f * charge, 1);
     }
 }

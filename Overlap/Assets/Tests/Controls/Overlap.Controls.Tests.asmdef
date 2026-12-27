@@ -1,0 +1,5 @@
+{
+    "name": "Overlap.Controls.Tests",
+    "references": ["Overlap.Controls", "Overlap.Simulation", "Unity.InputSystem", "Unity.InputSystem.TestFramework"],
+    "optionalUnityReferences": ["TestAssemblies"]
+}
