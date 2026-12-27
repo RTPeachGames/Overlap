@@ -1,0 +1,269 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1520" height="1520" viewBox="0 0 1520 1520" font-family="Helvetica, Arial, sans-serif">
+  <title>ArtNoga / OVERLAP • Two directions for the same crossing</title>
+  <desc>Two 900-pixel-high board crops, then the same positions at 480 pixels in grayscale with players exchanged. A runner rides the intersection of a falling Hook and a rightward row. A Time Knot sits one row up and one column right on the Hook. A second shot travels left through a Square.</desc>
+  <defs>
+    <linearGradient id="arcade" x2="0" y2="1">
+      <stop stop-color="#221542"/><stop offset=".48" stop-color="#0b102a"/><stop offset="1" stop-color="#271437"/>
+    </linearGradient>
+    <linearGradient id="glass" x2=".8" y2="1">
+      <stop stop-color="#273e4d"/><stop offset=".6" stop-color="#172631"/><stop offset="1" stop-color="#233441"/>
+    </linearGradient>
+    <linearGradient id="ice" x2=".4" y2="1">
+      <stop stop-color="#92e7df"/><stop offset="1" stop-color="#44afff"/>
+    </linearGradient>
+    <linearGradient id="pane" x2=".4" y2="1">
+      <stop stop-color="#527e84"/><stop offset="1" stop-color="#213e4a"/>
+    </linearGradient>
+    <linearGradient id="porcelain" x2=".3" y2="1">
+      <stop stop-color="#fffaf0"/><stop offset="1" stop-color="#c5b398"/>
+    </linearGradient>
+    <filter id="mono" color-interpolation-filters="sRGB">
+      <feColorMatrix type="saturate" values="0"/>
+    </filter>
+    <filter id="halo" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="6"/>
+    </filter>
+    <pattern id="grid" patternUnits="userSpaceOnUse" width="45" height="45">
+      <path d="M45 0H0V45" fill="none" stroke="#90b5df" stroke-opacity=".22" stroke-width="2"/>
+      <path d="M20 20l5 5m0-5-5 5" stroke="#94a8cb" stroke-width="1.5" opacity=".36"/>
+    </pattern>
+    <pattern id="limit" width="12" height="12" patternUnits="userSpaceOnUse">
+      <path d="M-1 1L1-1M-1 13L13-1M11 13L13 11" stroke="#ff8998" stroke-width="4"/>
+    </pattern>
+
+    <!-- Local origin at the cell centre. The pitch stays 45 for both designs. -->
+    <path id="plate" d="M-19-19H19V12L12 19H-12L-19 12Z"/>
+    <path id="dart" d="M-19-18H9L20-7V7L9 18H-19L-14 0Z"/>
+    <path id="down" d="M-8-4L0 3L8-4" fill="none" stroke-width="5"/>
+    <path id="across" d="M-8-8L0 0L-8 8M2-8L10 0L2 8" fill="none" stroke-width="4"/>
+    <g id="aFall">
+      <use xlink:href="#plate" fill="#42e6ff" filter="url(#halo)" opacity=".42"/>
+      <use xlink:href="#plate" fill="url(#ice)" stroke="#aeffff" stroke-width="2.5"/>
+      <path d="M-17 11L-11 17H11L17 11" fill="none" stroke="#2466c9" stroke-width="4"/>
+      <use xlink:href="#down" stroke="#091738"/>
+    </g>
+    <g id="aShell">
+      <use xlink:href="#dart" fill="#ff47b3" filter="url(#halo)" opacity=".55"/>
+      <use xlink:href="#dart" fill="#4a1646" stroke="#ff81cc" stroke-width="3.5"/>
+    </g>
+    <g id="aPreview">
+      <path d="M-19-18H19L14 0L19 18H-19L-14 0Z" fill="#4a1646" stroke="#ff81cc" stroke-width="3.5"/>
+    </g>
+    <g id="aShot">
+      <use xlink:href="#aShell"/>
+      <use xlink:href="#across" stroke="#ffe0f4"/>
+    </g>
+    <g id="aLeft" transform="scale(-1 1)"><use xlink:href="#aShot"/></g>
+    <g id="bFall">
+      <rect x="-19" y="-19" width="38" height="38" rx="4" fill="url(#pane)" stroke="#a8e7e1" stroke-width="2.5"/>
+      <path d="M-17-17H17L-17-7Z" fill="#d2fff9" opacity=".15"/>
+      <path d="M-12 13H12" stroke="#a8e7e1" stroke-width="2.5"/>
+      <path d="M-10-6H10L0 6Z" fill="#f3fffd" stroke="#142b35" stroke-width="2"/>
+    </g>
+    <g id="bShell">
+      <rect x="-20" y="-16" width="40" height="32" rx="16" fill="url(#porcelain)" stroke="#fff5dd" stroke-width="2.5"/>
+      <path d="M-12-5Q-10-10-5-10H6" fill="none" stroke="white" stroke-width="2.5"/>
+    </g>
+    <g id="bShot">
+      <use xlink:href="#bShell"/>
+      <path d="M-11 0H8M1-7L9 0L1 7" fill="none" stroke="#1a2835" stroke-width="4"/>
+    </g>
+    <g id="bLeft" transform="scale(-1 1)"><use xlink:href="#bShot"/></g>
+
+    <!-- Simultaneous supports share one face. Keep the centre free for the runner. -->
+    <g id="crossing">
+      <path d="M-20-20H12L20-12V12L12 20H-20Z" stroke-width="2.5"/>
+      <path d="M-14-13H8M-14-7H4" stroke-width="3"/>
+      <path d="M-7 11L0 17L7 11M11-7L17 0L11 7" stroke="#fff" stroke-width="4" fill="none"/>
+    </g>
+    <g id="aCross" fill="#382157" stroke="#7cf9ff"><use xlink:href="#crossing"/>
+      <path d="M7-20H12L20-12V12L12 20H7" fill="none" stroke="#ff81cc" stroke-width="3"/>
+    </g>
+    <g id="bCross" fill="#2a4856" stroke="#a8e7e1"><use xlink:href="#crossing"/>
+      <path d="M7-20H12L20-12V12L12 20H7" fill="none" stroke="#fff5dd" stroke-width="3"/>
+    </g>
+
+    <!-- Pinched double loop. The short dark gap separates the two strands. -->
+    <g id="knot" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M-9-13H9Q16-13 9-6L-9 6Q-16 13-9 13H9Q16 13 9 6L-9-6Q-16-13-9-13Z"
+            stroke="#101026" stroke-width="10"/>
+      <path d="M-9-13H9Q16-13 9-6L-9 6Q-16 13-9 13H9Q16 13 9 6L-9-6Q-16-13-9-13Z" stroke-width="5"/>
+      <path d="M-5 3.33L5-3.33" stroke="#101026" stroke-width="9"/>
+      <path d="M-7 4.67L7-4.67" stroke-width="5"/>
+    </g>
+    <g id="carrier">
+      <use xlink:href="#knot" transform="translate(0 -5) scale(.86 .75)"/>
+      <path d="M-10 9H10L0 18Z" stroke="#101026" stroke-width="3" fill="#fff" stroke-linejoin="round"/>
+    </g>
+    <g id="runnerFlag">
+      <path d="M222 0L232-14H286V14H232Z" fill="#080f21" stroke="#fff" stroke-width="2"/>
+      <text x="257" y="7" font-size="19" font-weight="bold" text-anchor="middle" fill="#fff">RUN</text>
+      <path d="M-9-22H-22V-9M9-22H22V-9M-9 22H-22V9M9 22H22V9"
+            stroke="#fff" fill="none" stroke-width="3.5"/>
+    </g>
+    <g id="one" stroke="#080f21" stroke-width="3.5" stroke-linejoin="round">
+      <path d="M0-19L19 0L0 19L-19 0Z"/>
+      <path d="M-5-4L0-8V8M-5 8H5" fill="none" stroke-width="4"/>
+    </g>
+    <g id="two" stroke="#080f21" stroke-width="3.5">
+      <circle r="17"/>
+      <path d="M-6-3C-6-11 6-11 6-4Q6-1-6 7H7" fill="none" stroke-width="4"/>
+    </g>
+    <g id="sight" fill="none" stroke-width="3">
+      <path d="M-13-22H-23V-12M13-22H23V-12M-13 22H-23V12M13 22H23V12"/>
+      <path d="M29-9L38 0L29 9M425-9L416 0L425 9" stroke-width="5"/>
+    </g>
+    <g id="field">
+      <rect x="177.5" width="405" height="900" stroke="none" fill="#060d1d" opacity=".73"/>
+      <rect width="405" height="900" stroke="none" transform="translate(177.5)" fill="url(#grid)"/>
+      <path d="M174 0V900M586 0V900" stroke-width="2"/>
+      <path d="M162 0V900M598 0V900" stroke-dasharray="2 13" stroke-width="7" opacity=".48"/>
+      <rect x="177.5" y="888" width="405" height="12" fill="url(#limit)" stroke="none"/>
+      <path d="M187 472.5H573" stroke-width="2.5" stroke-dasharray="6 8" opacity=".83"/>
+      <use xlink:href="#sight" x="155" y="472.5"/>
+    </g>
+    <!-- Coordinates are relative to the first cell centre at (200, 22.5).
+         Both studies use identical footprints, including the two intersections. -->
+    <g id="aPieces">
+      <!-- ZigZag and Row_4 -->
+      <use xlink:href="#aFall" x="90" y="45"/><use xlink:href="#aFall" x="90" y="90"/>
+      <use xlink:href="#aFall" x="45" y="90"/><use xlink:href="#aFall" x="45" y="135"/>
+      <use xlink:href="#aShot" x="225" y="90"/><use xlink:href="#aShot" x="270" y="90"/>
+      <use xlink:href="#aShot" x="315" y="90"/><use xlink:href="#aShot" x="360" y="90"/>
+      <!-- Square crossed by a leftward Row_4 -->
+      <use xlink:href="#aFall" x="180" y="180"/><use xlink:href="#aFall" x="225" y="180"/>
+      <use xlink:href="#aFall" x="180" y="225"/><use xlink:href="#aCross" transform="translate(225 225) scale(-1 1)"/>
+      <use xlink:href="#aLeft" x="270" y="225"/><use xlink:href="#aLeft" x="315" y="225"/>
+      <use xlink:href="#aLeft" x="360" y="225"/>
+      <!-- Plus and Hook, with a collectible on the middle of the Hook -->
+      <use xlink:href="#aShot" y="270"/><use xlink:href="#aShot" x="45" y="270"/>
+      <use xlink:href="#aShot" x="90" y="270"/><use xlink:href="#aShot" x="45" y="315"/>
+      <use xlink:href="#aFall" x="225" y="315"/>
+      <use xlink:href="#aFall" x="225" y="360"/><use xlink:href="#aFall" x="225" y="405"/>
+      <use xlink:href="#carrier" x="225" y="360" stroke="#ffed72"/>
+      <use xlink:href="#aShot" x="45" y="405"/><use xlink:href="#aShot" x="90" y="405"/>
+      <use xlink:href="#aShot" x="135" y="405"/><use xlink:href="#aCross" x="180" y="405"/>
+      <use xlink:href="#aLeft" x="315" y="360"/><use xlink:href="#aLeft" x="360" y="360"/>
+      <use xlink:href="#aLeft" x="315" y="405"/><use xlink:href="#aLeft" x="360" y="405"/>
+      <!-- Aim row cuts through the top of a ZigZag -->
+      <use xlink:href="#aFall" x="135" y="450"/><use xlink:href="#aFall" x="135" y="495"/>
+      <use xlink:href="#aFall" x="90" y="495"/><use xlink:href="#aFall" x="90" y="540"/>
+      <use xlink:href="#aShot" x="180" y="495"/><use xlink:href="#aShot" x="225" y="495"/>
+      <use xlink:href="#aShot" x="270" y="495"/><use xlink:href="#aShot" x="315" y="495"/>
+      <!-- Lower Square, Hook, Plus and ZigZag -->
+      <use xlink:href="#aFall" x="270" y="585"/><use xlink:href="#aFall" x="315" y="585"/>
+      <use xlink:href="#aFall" x="270" y="630"/><use xlink:href="#aFall" x="315" y="630"/>
+      <use xlink:href="#aShot" x="45" y="585"/><use xlink:href="#aShot" x="45" y="630"/>
+      <use xlink:href="#aShot" x="45" y="675"/><use xlink:href="#aShot" y="675"/>
+      <use xlink:href="#aFall" x="135" y="720"/><use xlink:href="#aFall" x="180" y="720"/>
+      <use xlink:href="#aFall" x="225" y="720"/><use xlink:href="#aFall" x="180" y="765"/>
+      <use xlink:href="#aLeft" x="315" y="720"/><use xlink:href="#aLeft" x="315" y="765"/>
+      <use xlink:href="#aLeft" x="270" y="765"/><use xlink:href="#aLeft" x="270" y="810"/>
+    </g>
+    <g id="bPieces">
+      <use xlink:href="#bFall" x="90" y="45"/><use xlink:href="#bFall" x="90" y="90"/>
+      <use xlink:href="#bFall" x="45" y="90"/><use xlink:href="#bFall" x="45" y="135"/>
+      <use xlink:href="#bShot" x="225" y="90"/><use xlink:href="#bShot" x="270" y="90"/>
+      <use xlink:href="#bShot" x="315" y="90"/><use xlink:href="#bShot" x="360" y="90"/>
+      <use xlink:href="#bFall" x="180" y="180"/><use xlink:href="#bFall" x="225" y="180"/>
+      <use xlink:href="#bFall" x="180" y="225"/><use xlink:href="#bCross" transform="translate(225 225) scale(-1 1)"/>
+      <use xlink:href="#bLeft" x="270" y="225"/><use xlink:href="#bLeft" x="315" y="225"/>
+      <use xlink:href="#bLeft" x="360" y="225"/>
+      <use xlink:href="#bShot" y="270"/><use xlink:href="#bShot" x="45" y="270"/>
+      <use xlink:href="#bShot" x="90" y="270"/><use xlink:href="#bShot" x="45" y="315"/>
+      <use xlink:href="#bFall" x="225" y="315"/>
+      <use xlink:href="#bFall" x="225" y="360"/><use xlink:href="#bFall" x="225" y="405"/>
+      <use xlink:href="#carrier" x="225" y="360" stroke="#ffcc72"/>
+      <use xlink:href="#bShot" x="45" y="405"/><use xlink:href="#bShot" x="90" y="405"/>
+      <use xlink:href="#bShot" x="135" y="405"/><use xlink:href="#bCross" x="180" y="405"/>
+      <use xlink:href="#bLeft" x="315" y="360"/><use xlink:href="#bLeft" x="360" y="360"/>
+      <use xlink:href="#bLeft" x="315" y="405"/><use xlink:href="#bLeft" x="360" y="405"/>
+      <use xlink:href="#bFall" x="135" y="450"/><use xlink:href="#bFall" x="135" y="495"/>
+      <use xlink:href="#bFall" x="90" y="495"/><use xlink:href="#bFall" x="90" y="540"/>
+      <use xlink:href="#bShot" x="180" y="495"/><use xlink:href="#bShot" x="225" y="495"/>
+      <use xlink:href="#bShot" x="270" y="495"/><use xlink:href="#bShot" x="315" y="495"/>
+      <use xlink:href="#bFall" x="270" y="585"/><use xlink:href="#bFall" x="315" y="585"/>
+      <use xlink:href="#bFall" x="270" y="630"/><use xlink:href="#bFall" x="315" y="630"/>
+      <use xlink:href="#bShot" x="45" y="585"/><use xlink:href="#bShot" x="45" y="630"/>
+      <use xlink:href="#bShot" x="45" y="675"/><use xlink:href="#bShot" y="675"/>
+      <use xlink:href="#bFall" x="135" y="720"/><use xlink:href="#bFall" x="180" y="720"/>
+      <use xlink:href="#bFall" x="225" y="720"/><use xlink:href="#bFall" x="180" y="765"/>
+      <use xlink:href="#bLeft" x="315" y="720"/><use xlink:href="#bLeft" x="315" y="765"/>
+      <use xlink:href="#bLeft" x="270" y="765"/><use xlink:href="#bLeft" x="270" y="810"/>
+    </g>
+    <g id="labels" text-anchor="middle" fill="#f3f6ff" font-weight="bold">
+      <text x="78" y="188" font-size="19" letter-spacing="3">NEXT</text>
+      <text x="78" y="384" font-size="19">Hook</text>
+      <text x="684" y="200" font-size="19" letter-spacing="1">RUNNER</text>
+      <text x="684" y="327" font-size="19" letter-spacing="1">SHOOTER</text>
+      <path d="M637 259H731" stroke="#f3f6ff" opacity=".3"/>
+      <text x="685" y="800" font-size="18" letter-spacing="2">STREAK</text>
+      <text x="685" y="850" font-size="44">002</text>
+    </g>
+    <g id="initial" fill="#fff">
+      <use xlink:href="#one" x="684" y="155"/><use xlink:href="#two" x="684" y="282"/>
+      <use xlink:href="#two" x="155" y="472.5"/>
+      <use xlink:href="#one" transform="translate(376 423.5) scale(.83)"/>
+      <g text-anchor="middle" font-size="20" font-weight="bold">
+        <text x="684" y="228">Arrows</text><text x="684" y="355">WASD</text>
+        <text x="104" y="480">A</text><text x="625" y="480">D</text>
+      </g>
+    </g>
+    <g id="swapped" fill="#fff">
+      <use xlink:href="#two" x="684" y="155"/><use xlink:href="#one" x="684" y="282"/>
+      <use xlink:href="#one" x="155" y="472.5"/>
+      <use xlink:href="#two" transform="translate(376 423.5) scale(.83)"/>
+      <g text-anchor="middle" font-size="20" font-weight="bold">
+        <text x="684" y="228">WASD</text><text x="684" y="355">Arrows</text>
+        <text x="100" y="480">Left</text><text x="645" y="480">Right</text>
+      </g>
+    </g>
+    <g id="a">
+      <rect width="760" height="900" fill="url(#arcade)"/>
+      <use xlink:href="#field" stroke="#bc99ff"/>
+      <use xlink:href="#aPieces" x="200" y="22.5"/>
+      <path d="M17 224V208H35M118 208H136V224M17 338V354H35M118 354H136V338" fill="none" stroke="#ff81cc" stroke-width="3"/>
+      <use xlink:href="#aPreview" x="99" y="236"/><use xlink:href="#aPreview" x="99" y="281"/>
+      <use xlink:href="#aPreview" x="99" y="326"/><use xlink:href="#aPreview" x="54" y="326"/>
+      <use xlink:href="#runnerFlag" x="380" y="427.5"/>
+      <use xlink:href="#labels"/>
+    </g>
+    <g id="b">
+      <rect width="760" height="900" fill="url(#glass)"/>
+      <use xlink:href="#field" stroke="#9cc4cc"/>
+      <use xlink:href="#bPieces" x="200" y="22.5"/>
+      <rect x="17" y="205" width="119" height="152" rx="14" fill="#0c202a" stroke="#658592" stroke-width="2"/>
+      <use xlink:href="#bShell" x="99" y="236"/><use xlink:href="#bShell" x="99" y="281"/>
+      <use xlink:href="#bShell" x="99" y="326"/><use xlink:href="#bShell" x="54" y="326"/>
+      <use xlink:href="#runnerFlag" x="380" y="427.5"/>
+      <use xlink:href="#labels"/>
+    </g>
+  </defs>
+
+  <rect width="1520" height="1520" fill="#080d18"/>
+  <g fill="#f8f9ff" font-weight="bold" font-size="23">
+    <text x="28" y="44"><tspan fill="#ff81cc">A</tspan>　Neon arcade</text>
+    <text x="788" y="44"><tspan fill="#a8e7e1">B</tspan>　Geometric glass</text>
+    <g font-size="16" fill="#afbdd5" text-anchor="end">
+      <text x="730" y="43">900p　/　45 px per cell</text>
+      <text x="1490" y="43">900p　/　45 px per cell</text>
+    </g>
+    <text x="28" y="1014">Grayscale　/　roles exchanged</text>
+    <text x="1490" y="1013" text-anchor="end" font-size="16" fill="#afbdd5">480p　/　24 px per cell</text>
+  </g>
+  <g transform="translate(0 70)">
+    <use xlink:href="#a"/><use xlink:href="#initial"/>
+    <use xlink:href="#b" x="760"/><use xlink:href="#initial" x="760"/>
+  </g>
+  <g transform="translate(0 1040)" filter="url(#mono)">
+    <rect x="60" width="640" height="480" fill="#191325"/>
+    <rect x="820" width="640" height="480" fill="#20323e"/>
+    <g transform="translate(177.33333) scale(.5333333333)">
+      <use xlink:href="#a"/><use xlink:href="#swapped"/>
+    </g>
+    <g transform="translate(937.33333) scale(.5333333333)">
+      <use xlink:href="#b"/><use xlink:href="#swapped"/>
+    </g>
+  </g>
+</svg>
