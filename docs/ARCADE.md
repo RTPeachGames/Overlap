@@ -1,6 +1,6 @@
 # Overlap arcade playtest · 27 December 2026
 
-This is a user-directed follow-up to the [morning handoff](symphony/MORNING-REPORT.md). The local base was `1e62e13`. The two playable checkpoints are `9933bc8` and `aa60483`. The original jam branches, credits, scene GUIDs, prefab references and package lock remain intact. No release or GitHub closure is implied.
+This is a user-directed follow-up to the [morning handoff](symphony/MORNING-REPORT.md). The local base was `1e62e13`. The first two playable checkpoints were `9933bc8` and `aa60483`. The original jam branches, credits, scene GUIDs, prefab references and package lock remain intact. No release or GitHub closure is implied.
 
 ## Play
 
@@ -12,13 +12,22 @@ On this Mac, open `Builds/Overlap.app` in the repository root. The [development 
 | --- | --- |
 | Practice / skip practice | Space |
 | Start directly / see original credits | Enter / C |
-| Shooter at start | W and S aim. A launches from the left. D launches from the right. |
+| Shooter at start | W and S aim. A shoots left from the right edge. D shoots right from the left edge. |
 | Runner at start | Press Left twice to reach the corner. Hold Up. One left press suffices in practice. |
-| First bridge | When the runner reaches the gap, fire D at row three. Hold Up to cross before the bridge moves away. |
+| First bridge | When the runner reaches the gap, fire A at row three. Hold Up to cross before the bridge moves away. |
 | Shared Focus | Q or right Shift. D-pad or left stick moves on assigned pads, south button activates Focus. |
 | Swap | After each gate the roles change. Each player keeps their keyboard side or gamepad. |
 | Menu | Escape, P or gamepad Start. Navigate with Up / Down and confirm with Enter. R returns to title. |
 | Display | Fullscreen on macOS at launch. Click the display control or use F11. Explicit player window flags take precedence. |
+
+## Climbing and swapping
+
+- Watch **NEXT** halfway up the left edge of the board. A clock marks the tile carrying the time bonus. The gold border lights up on a shot. The preview stays put as you aim. Controls move below it when space is tight.
+- The gold rail records the highest row reached in the stage. Reaching rows 4, 8 and 12 for the first time lights a diamond and gives a short celebration. These milestones change no scores. At 16 the gate opens.
+- Every three stages the skyline changes. Sunset Relay gives way to snowy Ice Falls, then Orbital with a ringed planet and moons, then Ember Sea with an erupting volcano and an eclipse. The cycle repeats after stage 12.
+- Watch the two symbols trade places after a clear. Your keys stay the same. The circle aims and fires. The diamond climbs. Release held keys and press again once the board returns. Escape pauses the handoff.
+- Riding off the side returns you to the start of this stage. Hitting the furnace ends the run unless a stage has granted a rescue. The default stages have rescue disabled. Space on the results screen starts a new run. The timer excludes the animation in each case.
+- The furnace in `ArcadeWorld.Furnace` uses three bands of vertices with different wave heights, an expanding glow and 32 rising embers. A supported runner heats it up between row 4 and row −3. The cast-iron grate stays at the same height.
 
 ## What changed
 

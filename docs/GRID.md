@@ -25,7 +25,7 @@ Following lines contain `TICK MASK` in strictly increasing order from tick 1. Om
 | Role | Mask bits |
 | --- | --- |
 | Runner | Left 1, right 2, up 4, down 8 |
-| Shooter | Up 16, down 32, fire right 64 (A initially), fire left 128 (D initially) |
+| Shooter | Up 16, down 32, fire right 64 (D initially), fire left 128 (A initially) |
 | Shared | Focus 256 |
 
 Bits combine by OR. Recording occurs after [device mapping and buffering](#local-controls). Version 6 rejects older recordings. The ninth input bit records a shared request, including requests that the simulation ignores during the effect or at zero stock. Pause duration, scene navigation and physical key timing are outside the trace. Bump the version if changing these rules, the layout, PRNG or input encoding. The seed-zero routes in `Assets/Tests/Simulation/GridTests.cs` exercise seven swaps through tick 1152 and the tutorial goal at tick 163. The seven-goal test prints the recording in its NUnit output.
@@ -39,7 +39,7 @@ Keep Active Input Handling set to **Both**. The scene graphs and menu still use 
 | WASD or first pad | Shooter | Runner |
 | Arrows or second pad | Runner | Shooter |
 
-Runner directions step one cell. Shooter up/down changes rows. Left fires **right** from the left side and right fires **left** from the opposite side. The bar beside the shooter fills from empty to ready. The shooter can move and fire in the same tick.
+Runner directions step one cell. Shooter up/down changes rows. Left fires **left** from the right edge and right fires **right** from the left edge. Replay masks still encode travel direction. The bar beside the shooter fills from empty to ready. The shooter can move and fire in the same tick.
 
 These timings are prototypes. Tune the constants in `Assets/Simulation` and recheck both replay routes.
 
@@ -132,10 +132,10 @@ Grid X is relative to the board centre. Y is relative to the runner start. Both 
 
 1. Advance existing pieces in increasing ID order. Falling pieces move down as the global board clock crosses a multiple of the current movement period. Shots use time since birth. Tutorial keeps a 700 ms period. Carry the rider exactly once with its selected piece. Retire a piece when all four units reach or pass its outgoing edge or the bottom. Pieces pass through each other without settling.
 2. Resolve a carried exit before input. Either side returns the runner to spawn and consumes its move. A bottom exit at row −4 resets the tutorial runner, consumes an earned rescue or ends Game. Death clears the board and streak. Game shows the frozen run result with an optional camera shake.
-3. Only even ticks take shooter commands. Move first within rows −3 through 16 (above death through goal), then fire the preview if the cooldown allows. A raw replay mask with both vertical bits cancels movement and both firing bits prefer right. The jam's first-frame translation becomes an immediate first cell. Fire left from the right edge in Game. Tutorial keeps its original six-cell offset.
-4. Spawn at row 19 at the configured cadence in Game or every 35 board ticks in Tutorial, relative to level start. New pieces wait for the next fall tick. Tutorial uses a vertical Row. The simulation owns one 32-bit random stream for the preview and spawns. No random calls come from views.
+3. Only even ticks take shooter commands. Move first within rows −3 through 16 (above death through goal), then fire the preview if the cooldown allows. A raw replay mask with both vertical bits cancels movement and both firing bits prefer right. The jam's first-frame translation becomes an immediate first cell. Fire left from the right edge in Game. Arcade practice uses its actual board width. Earlier tutorial replays keep the six-cell offset.
+4. Spawn at row 19 at the configured cadence in Game or every 35 board ticks in Tutorial, relative to level start. New pieces wait for the next fall tick. Arcade practice has no falling spawns. Earlier tutorials use a vertical Row. The simulation owns one 32-bit random stream for the preview and spawns. No random calls come from views.
 5. Attempt one cardinal runner step with left, right, up, down priority. Only occupied cells strictly between the edges and from −4 through 16 are candidates. Prefer the current support when present, then the oldest live ID. A blocked step leaves the ride intact. Check boundaries again after a step.
-6. Reaching row 16 ends Tutorial, completes a finite trial on its last clear or starts the next Game level. Clear all pieces and buffered actions. For a new stage reset actors and spawn clock, apply the stage width, and swap the two roles. Restart the shot cooldown and draw a fresh preview. Keep the PRNG stream, piece ID sequence and global fall phase.
+6. Arcade practice ends at row 5. Row 16 ends earlier tutorials, completes a finite trial on its last clear or starts the next Game level. Clear all pieces and buffered actions. For a new stage reset actors and spawn clock, apply the stage width, and swap the two roles. Restart the shot cooldown and draw a fresh preview. Keep the PRNG stream, piece ID sequence and global fall phase.
 
 `TetrisRoot` accumulates scaled frame time and applies changes every tick. `BlockSpawner` maps IDs to pooled views and returns them only on despawn. The pool grows if exhausted. Each assignment resets the displayed shape, orientation and sprite. The old trigger scripts remain inert so scene and prefab references resolve. Actors never become children of a piece.
 
@@ -149,7 +149,7 @@ Escape toggles `Paused` in Game and Tutorial. The music graph no longer loads Ga
 
 Game starts a fresh `TetrisRoot.Run` when the board becomes playable. Tutorial is untimed. Death or a completed trial holds results until Space reloads Game or R returns to Opening Screen. Retry creates a new clock, adjustment log, stage count and board. No score is persisted.
 
-The clock uses `Time.unscaledTimeAsDouble` and measures active intervals independently of board ticks. Both Ready and Active accept input, including during the cosmetic swap animation. Success and Transition are instantaneous in v6. A future noninteractive handoff must report its start and end to `RunScore.Observe`, just like pause. Repeated samples in one frame add no time. A slower board still costs full real time. Replay v6 reproduces board events including rescues and pickups. It cannot reconstruct real elapsed time.
+The clock uses `Time.unscaledTimeAsDouble` and measures active intervals independently of board ticks. The grid commits the new stage on the goal tick. In Arcade, `TetrisRoot` holds the next tick for 2.85 seconds across the clear and swap. Side returns take 0.95 seconds and rescues 1.35 seconds. These holds report Paused to `RunScore.Observe`, discard queued controls and resume without accumulating ticks. Escape freezes the hold. Death and final clears bank the result before the animation. Earlier simulations have no presentation delay. Repeated samples in one frame add no time. A slower board still costs full real time. Replays v6 and v7 reproduce board events including rescues and pickups. They cannot reconstruct real elapsed time.
 
 Call `Run.TryAdjust(eventId, deltaMs)` once per scoring event with a stable run-unique ID. Negative milliseconds credit a collectible, positive milliseconds add a penalty. Duplicate IDs and inactive events are ignored. `Adjustments` exposes the accepted entries in order.
 

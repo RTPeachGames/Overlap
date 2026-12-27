@@ -26,6 +26,13 @@ public class TetrisRoot : MonoBehaviour
     private GridSimulation game;
     private Vector3 origin;
     private double elapsed;
+    private float transitionSeconds, transitionDuration;
+
+    // The grid has already committed the event. The scene holds the next tick
+    // for a fixed time, independent of the renderer or Animator callbacks.
+    public Change? Transition { get; private set; }
+    public float TransitionProgress => Transition.HasValue ? 1-transitionSeconds/transitionDuration : 1;
+    public Cell Departure { get; private set; }
 
     public event Action<GridEvent> Changed;
     public event Action FocusStarted;
@@ -74,7 +81,8 @@ public class TetrisRoot : MonoBehaviour
     private void SampleRun()
     {
         if (Run == null) return;
-        var state = Time.timeScale == 0 && !game.Finished ? RoundState.Paused : game.State;
+        var state = !game.Finished && (Time.timeScale == 0 || Transition.HasValue)
+            ? RoundState.Paused : game.State;
         Run.Observe(Time.unscaledTimeAsDouble, state, game.Streak);
         GameManager.Instance.menu.ShowTime(Run.Result);
     }
@@ -93,6 +101,7 @@ public class TetrisRoot : MonoBehaviour
 
     public void EndRun()
     {
+        Transition = null;
         controls.Clear();
         game.EndRun();
         if (knots) knots.Draw(game, origin, GameManager.Instance.menu);
@@ -107,6 +116,18 @@ public class TetrisRoot : MonoBehaviour
         for (int i = 0; i < game.Events.Count; i++)
         {
             GridEvent change = game.Events[i];
+            if (game.Arcade)
+            {
+                switch (change.Kind)
+                {
+                    case Change.Carry: case Change.Step: Departure = change.Position; break;
+                    case Change.Reset: Hold(change.Kind, .95f); break;
+                    case Change.Rescued: Hold(change.Kind, 1.35f); break;
+                    case Change.Death: Hold(change.Kind, 1.45f); break;
+                    case Change.TutorialComplete: case Change.TrialComplete: Hold(change.Kind, 1.25f); break;
+                    case Change.LevelStart: Hold(change.Kind, 2.85f); break;
+                }
+            }
             Changed?.Invoke(change);
             if (change.Kind == Change.Despawn) spawner.Release(change.PieceId);
             else if (change.Kind == Change.Rescued &&
@@ -122,6 +143,17 @@ public class TetrisRoot : MonoBehaviour
     // Process after GameManager.Update so Escape wins over a tick in the same frame.
     private void LateUpdate()
     {
+        if (Transition.HasValue)
+        {
+            controls.Clear();
+            if (Time.timeScale == 0 || game.State == RoundState.Paused) return;
+            transitionSeconds -= Time.deltaTime;
+            if (transitionSeconds > 0) return;
+            Transition = null;
+            SampleRun();
+            if (game.Finished) FinishScene();
+            return;
+        }
         if (game.Finished) return;
         SampleRun();
         if (game.State == RoundState.Paused || Time.timeScale == 0)
@@ -131,7 +163,7 @@ public class TetrisRoot : MonoBehaviour
         }
 
         elapsed += Time.deltaTime;
-        while (elapsed >= game.StepSeconds && !game.Finished)
+        while (elapsed >= game.StepSeconds && !game.Finished && !Transition.HasValue)
         {
             elapsed -= game.StepSeconds;
             Advance(controls.ReadNext(game, Time.realtimeSinceStartupAsDouble));
@@ -141,6 +173,7 @@ public class TetrisRoot : MonoBehaviour
     private void Advance(Buttons buttons)
     {
         Shape previous = game.Preview;
+        Departure = game.Runner;
         game.Step(buttons);
         if (game.Focus.ActiveTicks == game.Focus.Settings.DurationTicks) FocusStarted?.Invoke();
         ApplyEvents();
@@ -148,13 +181,23 @@ public class TetrisRoot : MonoBehaviour
         var manager = GameManager.Instance;
         if (game.Preview != previous) manager.menu.SetBlockImage((int)game.Preview);
         Draw();
-        if (game.Finished)
-        {
-            controls.Clear();
-            if (game.Tutorial) manager.EndTutorial();
-            else manager.FinishRun();
-        }
+        if (game.Finished && !Transition.HasValue) FinishScene();
         else if (game.State == RoundState.Ready) manager.ShowLevel(game.Streak);
+    }
+
+    private void Hold(Change kind, float seconds)
+    {
+        Transition = kind;
+        transitionSeconds = transitionDuration = seconds;
+        elapsed = 0;
+        controls.Clear();
+    }
+
+    private void FinishScene()
+    {
+        controls.Clear();
+        if (game.Tutorial) GameManager.Instance.EndTutorial();
+        else GameManager.Instance.FinishRun();
     }
 
     private void Draw()

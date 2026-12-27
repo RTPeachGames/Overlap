@@ -116,7 +116,10 @@ public sealed partial class ArcadeCanvas
         bool start=pad?.startButton.wasPressedThisFrame==true;
         confirm=enter || pad?.buttonSouth.wasPressedThisFrame==true;
         if (k?.f11Key.wasPressedThisFrame==true) DisplayMode();
-        World(title?0:game.Streak%4,title);
+        int stage = title ? 0 : game.Finished ? board.Run?.Result.StagesCleared ?? 0 : game.Streak;
+        if (!title && (board.Transition == Change.LevelStart || board.Transition == Change.TrialComplete)
+            && board.TransitionProgress < .35f) stage--;
+        World(Mathf.Max(0,stage),title);
         if (title)
         {
             Title();
@@ -135,7 +138,12 @@ public sealed partial class ArcadeCanvas
                 if (k?.downArrowKey.wasPressedThisFrame==true || pad?.dpad.down.wasPressedThisFrame==true) selection=(selection+1)%6;
                 PauseMenu(manager);
             }
-            else if (game.Finished)
+            else if (board.Transition == Change.LevelStart || board.Transition == Change.TutorialComplete ||
+                     board.Transition == Change.TrialComplete)
+            {
+                Celebrate(game);
+            }
+            else if (game.Finished && !board.Transition.HasValue)
             {
                 Results(board.Run?.Result ?? default,game.State==RoundState.Results,manager,space);
             }

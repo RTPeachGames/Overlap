@@ -75,6 +75,22 @@ public class LocalControlsTests : InputTestFixture
         Assert.AreEqual(Focus, Step());
     }
 
+    [TestCase(Key.A, false, -1)]
+    [TestCase(Key.D, false, 1)]
+    [TestCase(Key.LeftArrow, true, -1)]
+    [TestCase(Key.RightArrow, true, 1)]
+    public void ShotTravelsInPressedDirection(Key key, bool swapped, int direction)
+    {
+        game = new GridSimulation(0, arcade: true);
+        controls.SetRoles(swapped);
+        Press(keys[key]);
+        Step();
+        Step();
+        Assert.AreEqual(1, game.Pieces.Count);
+        Assert.AreEqual(direction, game.Pieces[0].Velocity.X);
+        Assert.AreEqual(-direction * (game.Edge - 1), game.Pieces[0].Origin.X);
+    }
+
     [Test]
     public void SharedKeyboardKeepsSubFrameTapsAndChangesRolesTwice()
     {
@@ -84,14 +100,14 @@ public class LocalControlsTests : InputTestFixture
         InputSystem.QueueStateEvent(keys, new KeyboardState(Key.UpArrow));
         InputSystem.QueueStateEvent(keys, new KeyboardState());
         InputSystem.Update();
-        Assert.AreEqual(Left | ShooterUp | FireRight, Step());
+        Assert.AreEqual(Left | ShooterUp | FireLeft, Step());
         Assert.AreEqual(Up, Step());
         controls.SetRoles(true);
         InputSystem.QueueStateEvent(keys, new KeyboardState(Key.W, Key.DownArrow, Key.RightArrow));
         InputSystem.Update();
         Assert.AreEqual(Up | ShooterDown, Step());
         while (game.Tick < 19) Step();
-        Assert.AreEqual(Up | ShooterDown | FireLeft, Step());
+        Assert.AreEqual(Up | ShooterDown | FireRight, Step());
         controls.SetRoles(false);
         for (int i = 0; i < 10; i++) Assert.AreEqual(None, Step());
         Release(keys.wKey);
@@ -106,7 +122,7 @@ public class LocalControlsTests : InputTestFixture
         for (int i = 0; i < 9; i++) Step();
         Press(first.dpad.left);
         Set(second.leftStick, Vector2.up);
-        Assert.AreEqual(FireRight | Up, Step());
+        Assert.AreEqual(FireLeft | Up, Step());
         Press(second.dpad.right);
         controls.SetRoles(true);
         for (int i = 0; i < 11; i++) Assert.AreEqual(None, Step());
@@ -115,7 +131,7 @@ public class LocalControlsTests : InputTestFixture
         Release(second.dpad.right);
         Press(first.dpad.down);
         Press(second.dpad.right);
-        Assert.AreEqual(Down | FireLeft, Step());
+        Assert.AreEqual(Down | FireRight, Step());
         Press(second.dpad.up);
         controls.Clear();
         for (int i = 0; i < 10; i++) Assert.AreEqual(None, Step());

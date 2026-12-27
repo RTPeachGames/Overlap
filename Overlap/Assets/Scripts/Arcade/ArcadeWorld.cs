@@ -12,9 +12,15 @@ public sealed partial class ArcadeCanvas
         return (n >> 16) / 65536f;
     }
 
-    private void World(int id,bool title)
+    private const int StagesPerTheme=3;
+    private static int Theme(int stage) => stage/StagesPerTheme%Names.Length;
+
+    private void World(int stage,bool title)
     {
-        Color dusk = Sky[id], light = Haze[id];
+        int id=Theme(stage);
+        float depth=(stage%StagesPerTheme)*.5f;
+        Color dusk=Color.Lerp(Sky[id],Ink,.4f*depth);
+        Color light=Color.Lerp(Haze[id],Haze[(id+1)%Names.Length],.32f*depth);
         Fill(-1,-1000,width+2,1000,Ink,Ink);
         Fill(-1,0,width+2,350,Ink,dusk);
         Fill(-1,350,width+2,250,dusk,light);
@@ -30,11 +36,10 @@ public sealed partial class ArcadeCanvas
         if (id==0 || id==3)
         {
             float r=title ? 248 : 150;
-            float y=title ? 370 : 410;
+            float y=title?370:id==3?264-depth*28:410-depth*105;
             Glow(sun,y,r*1.48f,r*1.48f,Alpha(Gold,.44f));
             for(int i=-100;i<100;i++)
             {
-                if (i>0 && i%10 > 8-i/22) continue;
                 float a=i*.01f, b=(i+1)*.01f;
                 float x1=r*Mathf.Sqrt(1-a*a), x2=r*Mathf.Sqrt(1-b*b);
                 Color c=Color.Lerp(Hex(0xFFF692),Pink,(a+1)*.52f);
@@ -42,18 +47,33 @@ public sealed partial class ArcadeCanvas
                     new Vector2(sun+x2,y+r*b+.5f),new Vector2(sun-x2,y+r*b+.5f),c,c);
             }
         }
+        if(id==3)
+        {
+            // The final sky becomes an eclipse with an incandescent rim.
+            Glow(sun,264-depth*28,245,245,Alpha(Gold,.53f));
+            Dot(sun+6,262-depth*28,137,Ink);
+            Disc(sun+6,262-depth*28,134,134,Ink,Hex(0x59203E),80);
+        }
         if (id==1)
         {
             // A diffuse aurora. No scrolling strips or gaps between samples.
             Glow(mid*.63f,280,mid*.93f,240,Alpha(Aqua,.44f));
             Glow(mid*1.6f,353,mid*.86f,260,Alpha(Aqua,.47f));
-            Dot(sun,334,76,Hex(0xB9FCFF));
-            Dot(sun-25,311,70,dusk);
+            Dot(sun,334,76+18*depth,Hex(0xB9FCFF));
+            Dot(sun-25,311,70+18*depth,dusk);
         }
         if (id==2)
         {
             Disc(sun,300,163,163,Lilac,Hex(0x815CF1),96);
             Dot(sun+45,277,146,dusk);
+            for(int moon=0;moon<3;moon++)
+            {
+                float x=mid-Mathf.Min(336,mid*.53f)-moon*106;
+                float y=274+moon*38+depth*42;
+                float r=69-moon*26;
+                Disc(x,y,r,r,White,Lilac,48);
+                Dot(x-9,y+8,r*.92f,dusk);
+            }
             for (int i=0;i<5;i++)
             for (int j=0;j<90;j++)
             {
@@ -67,6 +87,7 @@ public sealed partial class ArcadeCanvas
                 Line(a.x,a.y,b.x,b.y,i==0?6:2,i==0?Gold:Lilac);
             }
         }
+        if(id==3) Volcano(mid-Mathf.Min(mid*.81f,570),depth);
         for(int layer=0;layer<3;layer++)
         {
             Color shade=Color.Lerp(dusk,Ink,.15f+layer*.35f);
@@ -100,6 +121,12 @@ public sealed partial class ArcadeCanvas
                     Vector2 p=new Vector2(peak,top), foot=new Vector2(x,601);
                     Quad(p,p,foot,new Vector2(x-slope,601),Color.Lerp(shade,light,.53f),shade);
                     Quad(p,p,new Vector2(x+slope,601),foot,shade,Ink);
+                    if(id==1 && h>94)
+                    {
+                        Vector2 a=Vector2.Lerp(p,new Vector2(x-slope,601),.24f);
+                        Vector2 b=Vector2.Lerp(p,new Vector2(x+slope,601),.17f);
+                        Quad(p,p,b,a,White,Alpha(Aqua,.2f));
+                    }
                 }
             }
         }
@@ -125,12 +152,48 @@ public sealed partial class ArcadeCanvas
         }
         if(!title)
         {
+            if(id==1 || id==3)
+            {
+                bool snow=id==1;
+                for(int i=1;i<=60+depth*45;i++)
+                {
+                    float t=Mathf.Repeat(Noise(i+70)+time*(snow?.032f:.11f)*(.7f+Noise(i+23)),1);
+                    float x=Noise(i+74)*width+Mathf.Sin(time+i)*8;
+                    float y=snow?150+t*630:835-t*515;
+                    Diamond(x,y,1.3f+Noise(i+47)*2.8f,Alpha(snow?White:Gold,Mathf.Sin(t*Mathf.PI)*.78f));
+                }
+            }
             Fill(0,0,width,324,Alpha(Ink,.89f),Alpha(Ink,0));
             Fill(0,548,width,295,Alpha(Ink,0),Alpha(Ink,.52f));
         }
     }
 
     private float heat;
+    private void Volcano(float x,float depth)
+    {
+        float y=356-34*depth;
+        Color hot=Hex(0xFF512C);
+        Glow(x,y,358,274,Alpha(hot,.82f));
+        Quad(new Vector2(x-43,y),new Vector2(x+43,y),new Vector2(x+335,600),new Vector2(x-333,600),Hex(0x862246),Ink);
+        for(int i=-2;i<=2;i++)
+        {
+            float u=x+i*19,v=y;
+            for(int j=1;j<=7;j++)
+            {
+                float a=x+i*(19+13*j)+16*(Noise(i+j*8)-.5f),b=y+j*32;
+                Line(u,v,a,b,11-j,Color.Lerp(Gold,hot,j/5f));
+                u=a;v=b;
+            }
+        }
+        Disc(x,y,46,9,White,Gold);
+        for(int i=0;i<42;i++)
+        {
+            float t=Mathf.Repeat(Noise(i)+time*.35f,1);
+            float dx=(Noise(i+51)-.5f)*250;
+            Diamond(x+dx*t,y-t*(1-t)*(175+Noise(i+37)*395),5*(1-t),Gold);
+        }
+    }
+
     private void Furnace(float left,float right,float floor,Overlap.Simulation.GridSimulation game)
     {
         float risk=game.SupportId!=0 ? Mathf.InverseLerp(4,-3,game.Runner.Y) : 0;

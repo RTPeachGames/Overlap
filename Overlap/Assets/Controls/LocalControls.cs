@@ -18,12 +18,12 @@ namespace Overlap.Controls
         {
             Bind(wasd, "w", "up", Buttons.Up, Buttons.ShooterUp);
             Bind(wasd, "s", "down", Buttons.Down, Buttons.ShooterDown);
-            Bind(wasd, "a", "left", Buttons.Left, Buttons.FireRight);
-            Bind(wasd, "d", "right", Buttons.Right, Buttons.FireLeft);
+            Bind(wasd, "a", "left", Buttons.Left, Buttons.FireLeft);
+            Bind(wasd, "d", "right", Buttons.Right, Buttons.FireRight);
             Bind(arrows, "upArrow", "up", Buttons.Up, Buttons.ShooterUp);
             Bind(arrows, "downArrow", "down", Buttons.Down, Buttons.ShooterDown);
-            Bind(arrows, "leftArrow", "left", Buttons.Left, Buttons.FireRight);
-            Bind(arrows, "rightArrow", "right", Buttons.Right, Buttons.FireLeft);
+            Bind(arrows, "leftArrow", "left", Buttons.Left, Buttons.FireLeft);
+            Bind(arrows, "rightArrow", "right", Buttons.Right, Buttons.FireRight);
             BindFocus(wasd, "q");
             BindFocus(arrows, "rightShift");
             AssignDevices();

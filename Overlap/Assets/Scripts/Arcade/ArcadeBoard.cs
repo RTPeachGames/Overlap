@@ -3,7 +3,7 @@ using UnityEngine;
 
 public sealed partial class ArcadeCanvas
 {
-    private float blocked=-10,launch=-10,bonus=-10,swap=-10,step=-10,reset=-10;
+    private float blocked=-10,launch=-10,bonus=-10,step=-10;
     private Cell miss,from,previous;
     private float pitch,baseline;
 
@@ -18,10 +18,19 @@ public sealed partial class ArcadeCanvas
                 break;
             case Change.Step: case Change.Carry:
                 from=previous; previous=change.Position; step=Time.time;
+                if(!board.Game.Tutorial && change.Position.Y>peak)
+                {
+                    peak=change.Position.Y;
+                    if(peak%4==0) { milestone=peak; reward=Time.time; }
+                }
                 break;
             case Change.KnotCollected: bonus=Time.time; break;
-            case Change.LevelStart: swap=Time.time; break;
-            case Change.Reset: reset=Time.time; break;
+            case Change.LevelStart:
+                peak=milestone=0; previous=change.Position;
+                reward=blocked=bonus=launch=step=-10;
+                break;
+            case Change.Reset: case Change.Rescued:
+                previous=change.Position; break;
         }
     }
 
@@ -104,7 +113,7 @@ public sealed partial class ArcadeCanvas
         float left=mid-half,right=mid+half;
         float y0=Y(top)-pitch/2, bottom=Y(low)+pitch/2;
         float height=bottom-y0;
-        var accent=Haze[g.Streak%4];
+        var accent=Haze[Theme(g.Streak)];
         Glow(mid,450,half+245,570,Alpha(accent,.65f));
         Round(left-21,y0-16,half*2+42,height+32,18,Ink);
         Round(left-15,y0-10,half*2+30,height+20,12,Hex(0x383164));
@@ -189,6 +198,13 @@ public sealed partial class ArcadeCanvas
                     5*(1-trail),Aqua);
             }
         }
+        if (board.Transition.HasValue)
+        {
+            if(!lesson && !g.Finished) Hud(g,left,shot);
+            ReturnToStart(g);
+            return;
+        }
+        if(!lesson) Climb(right,rx,ry);
         Token(rx,ry,pitch*1.05f,false);
         if(g.Runner.X==g.Edge)
         {
@@ -223,9 +239,9 @@ public sealed partial class ArcadeCanvas
             Round(x-156,288,312,298,21,Ink);
             Label(shooter?"01    SHOOTER":"02    RUNNER",x,332,30,tint,true);
             Box(x-112,378,214,65,active?tint:Night,10);
-            Label(shooter?(g.Shooter.Y==3?"D":g.Shooter.Y<3?"W":"S"):stage==0?"LEFT ARROW":"UP ARROW",x,406,30,active?Ink:Lilac,true);
+            Label(shooter?(g.Shooter.Y==3?"A":g.Shooter.Y<3?"W":"S"):stage==0?"LEFT ARROW":"UP ARROW",x,406,30,active?Ink:Lilac,true);
         }
-        Label(g.Shooter.Y==3?"Fire from the right":"Aim at the gap",l,489,24,White);
+        Label(g.Shooter.Y==3?"Shoot left":"Aim at the gap",l,489,24,White);
         Label(g.Shooter.Y==3?"to fill the gap.":g.Shooter.Y<3?"Move up with W.":"Move down with S.",l,523,24,White);
         Label(stage==0?"Step onto purple.":stage==1?"Climb two tiles.":stage==2?"Wait for a bridge.":"Hold UP to finish!",r,490,24,White);
         Label("You need a tile to move.",r,529,21,Lilac);
@@ -253,7 +269,7 @@ public sealed partial class ArcadeCanvas
         var score=board.Run.Result;
         Label("OVERLAP",l,83,50,White,true);
         Label($"STAGE     {g.Streak+1:00}",l,153,23,Aqua);
-        Label(Names[g.Streak%4],l,198,41,White,true);
+        Label(Names[Theme(g.Streak)],l,198,41,White,true);
         Label("RUN TIME",r,82,21,White);
         Label(Clock(score.AdjustedMs),r,141,63,White,true);
         if (score.BonusMs>0 || score.PenaltyMs>0)
@@ -287,25 +303,20 @@ public sealed partial class ArcadeCanvas
         Label("ESC    /    PAUSE",r,835,22,White,true);
         if(click && Mathf.Abs(mouse.x-r)<120 && Mathf.Abs(mouse.y-835)<30) GameManager.Instance.TogglePause();
 
+        if(board.Transition.HasValue) return;
         float hintY=shift>0?810:690;
         if (g.Runner.Y<0)
         {
             Label("CLIMB!",l,hintY,44,Gold,true);
         }
-        else if ((g.Streak==0 && g.Runner.Y<=6) || Time.time-blocked<1.3f || Time.time-reset<1)
+        else if ((g.Streak==0 && g.Runner.Y<=6) || Time.time-blocked<1.3f)
         {
             Label(Hint(g),l,hintY,23,White);
-        }
-        if(Time.time-swap<1.8f)
-        {
-            Box(mid-171,370,328,72,Pink,14);
-            Label("SWAP ROLES!",mid,403,41,White,true);
         }
     }
 
     private string Hint(GridSimulation g)
     {
-        if(Time.time-reset<1) return "Slid off! Step back on.";
         if(g.Runner.X==g.Edge) return g.RolesSwapped?"Runner    Press A":"Runner    Press LEFT";
         if(g.Runner.Y<=0 && g.Runner.X>1) return "Keep moving left.";
         if(g.SupportAt(g.Runner+new Cell(0,1))!=0) return g.RolesSwapped?"Runner    Press W":"Runner    Press UP";
@@ -313,7 +324,7 @@ public sealed partial class ArcadeCanvas
             return "Runner    Move left";
         int row=g.Runner.Y+1;
         if(g.Shooter.Y!=row) return "Aim "+(g.Shooter.Y<row?"higher":"lower")+" with "+(g.RolesSwapped?"arrows":"W / S");
-        return g.RolesSwapped?"Shooter    Fire with RIGHT":"Shooter    Fire with D";
+        return g.RolesSwapped?"Shooter    Fire with LEFT":"Shooter    Fire with A";
     }
 
     private void Panel(float x,Color c,string heading,float shift=0)

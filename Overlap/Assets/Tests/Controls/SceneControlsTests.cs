@@ -121,6 +121,92 @@ public class SceneControlsTests : InputTestFixture
         AssertNextBesideBoard(game);
     }
 
+    private static bool ArcadeLabel(string value) =>
+        GameObject.Find("Arcade").GetComponentsInChildren<UnityEngine.UI.Text>()
+            .Any(text => text.enabled && text.text == value);
+
+    [UnityTest]
+    public IEnumerator ClearAndBothSwapsHoldClockAndDiscardInputUntilReady()
+    {
+        var keyboard = InputSystem.AddDevice<Keyboard>();
+        yield return SceneManager.LoadSceneAsync("Game", LoadSceneMode.Additive);
+        scene = SceneManager.GetSceneByName("Game");
+        yield return null;
+        var root = GameObject.Find("TetrisRoot").GetComponent("TetrisRoot");
+        var game = new GridSimulation(0, arcade: true);
+        root.GetType().GetField("game", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(root, game);
+        var run = (RunScore)root.GetType().GetProperty("Run").GetValue(root);
+        var menu = GameObject.Find("Menu");
+        for (int stage = 1; stage <= 2; stage++)
+        {
+            foreach (Buttons input in game.StageRoute) root.SendMessage("Advance", input);
+            int tick = game.Tick;
+            long time = run.Result.ElapsedMs;
+            Assert.AreEqual(stage, run.Result.StagesCleared);
+            yield return null;
+            Assert.IsTrue(ArcadeLabel($"STAGE {stage:00} CLEAR!"));
+            menu.SendMessage("Pause");
+            float Progress() => (float)root.GetType().GetProperty("TransitionProgress").GetValue(root);
+            float progress = Progress();
+            yield return new WaitForSecondsRealtime(.18f);
+            Assert.AreEqual(progress, Progress());
+            menu.SendMessage("Pause");
+            yield return new WaitForSecondsRealtime(1.95f);
+            Assert.IsTrue(ArcadeLabel("SWAP ROLES!"));
+            Assert.IsTrue(ArcadeLabel("RUNNER") && ArcadeLabel("SHOOTER"));
+            Assert.AreEqual(game.RolesSwapped, stage == 1);
+            Assert.AreEqual(time, run.Result.ElapsedMs);
+            Assert.AreEqual(tick, game.Tick);
+            currentTime = Time.realtimeSinceStartupAsDouble;
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.UpArrow));
+            yield return null;
+            double deadline = Time.realtimeSinceStartupAsDouble + 3;
+            while (Progress() < 1 && Time.realtimeSinceStartupAsDouble < deadline) yield return null;
+            Assert.AreEqual(1f, Progress());
+            Assert.AreEqual(tick, game.Tick);
+            Assert.AreEqual(time, run.Result.ElapsedMs);
+            AssertNextBesideBoard(game);
+            if (stage == 2)
+            {
+                yield return new WaitForSecondsRealtime(.24f);
+                Assert.Greater(game.Tick, tick);
+                Assert.Greater(run.Result.ElapsedMs, time);
+                Assert.IsTrue(game.Recording.Inputs().Skip(tick).All(input => input == Buttons.None));
+            }
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            InputSystem.Update();
+        }
+    }
+
+    [UnityTest]
+    public IEnumerator SideExitReturnsToStartWithNoTicksOrTimeCharged()
+    {
+        yield return SceneManager.LoadSceneAsync("Game", LoadSceneMode.Additive);
+        scene = SceneManager.GetSceneByName("Game");
+        yield return null;
+        var root = GameObject.Find("TetrisRoot").GetComponent("TetrisRoot");
+        var game = new GridSimulation(0, arcade: true);
+        root.GetType().GetField("game", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(root, game);
+        var run = (RunScore)root.GetType().GetProperty("Run").GetValue(root);
+        foreach (Buttons input in new[] { Buttons.Left, Buttons.Left | Buttons.FireLeft, Buttons.Up, Buttons.Up, Buttons.Up })
+            root.SendMessage("Advance", input);
+        Assert.Greater(game.SupportId, 0);
+        while (game.Tick < 40 && game.SupportId != 0) root.SendMessage("Advance", Buttons.None);
+        Assert.IsTrue(game.Events.Any(e => e.Kind == Change.Reset));
+        long held = run.Result.ElapsedMs;
+        int tick = game.Tick;
+        yield return new WaitForSecondsRealtime(.35f);
+        Assert.IsTrue(ArcadeLabel("BACK TO START"));
+        Assert.AreEqual(tick, game.Tick);
+        Assert.AreEqual(held, run.Result.ElapsedMs);
+        yield return new WaitForSecondsRealtime(1);
+        Assert.AreEqual(game.Edge, game.Runner.X);
+        Assert.Zero(game.Runner.Y);
+        Assert.Greater(game.Tick, tick);
+        Assert.Greater(run.Result.ElapsedMs, held);
+        AssertNextBesideBoard(game);
+    }
+
     [UnityTest]
     public IEnumerator ReloadAfterPausedExpansionStartsNarrowWithFreshRolesAndScore()
     {
@@ -568,9 +654,9 @@ public class SceneControlsTests : InputTestFixture
         InputSystem.QueueStateEvent(second, new GamepadState());
         PressBoth();
         yield return new WaitForSeconds(0.35f);
-        Assert.IsTrue(recording.Inputs().Any(input => (input & Buttons.FireLeft) != 0));
+        Assert.IsTrue(recording.Inputs().Any(input => (input & Buttons.FireRight) != 0));
         Assert.IsTrue(recording.Inputs().Any(input => (input & Buttons.Left) != 0));
-        Assert.IsFalse(recording.Inputs().Any(input => (input & (Buttons.Right | Buttons.FireRight)) != 0));
+        Assert.IsFalse(recording.Inputs().Any(input => (input & (Buttons.Right | Buttons.FireLeft)) != 0));
 
         menu.SendMessage("Pause");
         int pausedAt = recording.Ticks;
@@ -584,9 +670,9 @@ public class SceneControlsTests : InputTestFixture
         PressBoth();
         yield return new WaitForSeconds(0.35f);
         var resumed = recording.Inputs().Skip(pausedAt).ToArray();
-        Assert.IsTrue(resumed.Any(input => (input & Buttons.FireRight) != 0));
+        Assert.IsTrue(resumed.Any(input => (input & Buttons.FireLeft) != 0));
         Assert.IsTrue(resumed.Any(input => (input & Buttons.Right) != 0));
-        Assert.IsFalse(resumed.Any(input => (input & (Buttons.Left | Buttons.FireLeft)) != 0));
+        Assert.IsFalse(resumed.Any(input => (input & (Buttons.Left | Buttons.FireRight)) != 0));
         TestContext.WriteLine(recording.ToString());
     }
 
@@ -631,7 +717,7 @@ public class SceneControlsTests : InputTestFixture
         TestContext.WriteLine(recording.ToString());
         var inputs = recording.Inputs().ToArray();
         Assert.AreEqual(1, inputs.Count(input => (input & Buttons.ShooterDown) != 0));
-        Assert.AreEqual(1, inputs.Count(input => (input & Buttons.FireLeft) != 0));
+        Assert.AreEqual(1, inputs.Count(input => (input & Buttons.FireRight) != 0));
         Assert.AreEqual(1, inputs.Count(input => (input & Buttons.Right) != 0));
     }
 }
