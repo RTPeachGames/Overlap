@@ -1,0 +1,76 @@
+// Copied into Assets/Editor only in the disposable Web project.
+using System.IO;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.Build;
+using UnityEditor.Build.Reporting;
+using UnityEngine;
+
+public static class OverlapWebBuild
+{
+    public static void Build()
+    {
+        if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.WebGL)
+            throw new BuildFailedException("Expected WebGL. Check the Editor module and -buildTarget.");
+        string[] scenes = EditorBuildSettings.scenes.Where(scene => scene.enabled)
+            .Select(scene => scene.path).ToArray();
+        if (scenes.Length == 0) throw new BuildFailedException("No enabled scenes in Build Settings.");
+        string output = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "Web"));
+        BakeAudio();
+        Debug.Log($"Building {string.Join(", ", scenes)} for Web");
+        BuildReport report = BuildPipeline.BuildPlayer(scenes, output, BuildTarget.WebGL, BuildOptions.None);
+        if (report == null || report.summary.result != BuildResult.Succeeded)
+            throw new BuildFailedException("Web build failed. Inspect build.log for the first error.");
+        Debug.Log($"Web build succeeded. {report.summary.totalSize} bytes.");
+    }
+
+    // Web audio needs imported clips. Never write these into the live project.
+    private static void BakeAudio()
+    {
+        const string folder = "Assets/Resources/WebMix";
+        Directory.CreateDirectory(folder);
+        foreach (var clip in ArcadeSound.RenderForWeb())
+        {
+            int channels = clip.channels;
+            float[] samples = new float[clip.samples * channels];
+            if (!clip.GetData(samples, 0) || !samples.Any(s => Mathf.Abs(s) > .001f))
+                throw new BuildFailedException("No PCM for " + clip.name);
+            string file = folder + "/" + clip.name + ".wav";
+            using (var wav = new BinaryWriter(File.Create(file)))
+            {
+                int bytes = 2 * samples.Length;
+                wav.Write("RIFF".ToCharArray());
+                wav.Write(36 + bytes);
+                wav.Write("WAVEfmt ".ToCharArray());
+                wav.Write(16); // PCM chunk
+                wav.Write((short)1);
+                wav.Write((short)channels);
+                wav.Write(clip.frequency);
+                wav.Write(clip.frequency * channels * 2);
+                wav.Write((short)(2 * channels));
+                wav.Write((short)16);
+                wav.Write("data".ToCharArray());
+                wav.Write(bytes);
+                foreach (float sample in samples)
+                    wav.Write((short)(32767 * Mathf.Clamp(sample, -1, 1)));
+            }
+            Object.DestroyImmediate(clip);
+            AssetDatabase.ImportAsset(file, ImportAssetOptions.ForceSynchronousImport);
+            // The Hub Web importer defaults to lazy loading even for short cues.
+            var importer = (AudioImporter)AssetImporter.GetAtPath(file);
+            var settings = importer.defaultSampleSettings;
+            settings.loadType = AudioClipLoadType.DecompressOnLoad;
+            settings.preloadAudioData = true;
+            importer.defaultSampleSettings = settings;
+            var web = importer.GetOverrideSampleSettings("WebGL");
+            web.loadType = AudioClipLoadType.DecompressOnLoad;
+            web.preloadAudioData = true;
+            importer.SetOverrideSampleSettings("WebGL", web);
+            importer.SaveAndReimport();
+            var imported = AssetDatabase.LoadAssetAtPath<AudioClip>(file);
+            if (!imported || imported.length <= 0)
+                throw new BuildFailedException("Audio import failed for " + file);
+            Debug.Log($"Web audio {imported.name} {imported.length:F3}s");
+        }
+    }
+}
