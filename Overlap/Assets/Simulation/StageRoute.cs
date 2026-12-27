@@ -15,9 +15,10 @@ namespace Overlap.Simulation
         private GridSimulation(GridSimulation start)
         {
             Focus = start.Focus.Snapshot();
-            Recording = new Replay(start.Recording.Seed, false, Focus.Settings, start.Recording.Sequence);
+            Recording = new Replay(start.Recording.Seed, false, Focus.Settings, start.Recording.Sequence, start.Arcade);
             if (start.Tick % ShooterPeriod != 0) Recording.Append(Buttons.None);
-            lastFire = levelStart = Tick;
+            levelStart = Tick;
+            lastFire = Tick - (start.Tick - start.lastFire);
             stageStart = boardTime = start.boardTime;
             random = start.random;
             Streak = start.Streak;
@@ -55,7 +56,7 @@ namespace Overlap.Simulation
             var next = new int[paths.Length];
             var history = new List<(int parent, int tick, Buttons move)> { default, default };
             int parityDelay = probe.Tick;
-            int firstShot = ShooterStartRow * ShooterPeriod + parityDelay;
+            int firstShot = Shooter.Y * ShooterPeriod + parityDelay;
             for (int t = 0; t < inputs.Length; t++)
             {
                 int sinceShot = t + 1 - firstShot;
@@ -80,7 +81,7 @@ namespace Overlap.Simulation
                         oldest[c.X + Edge, c.Y - DeathRow] = unit;
                 }
 
-                // At most one runner tap every 200 ms. Waiting at spawn is always safe.
+                // At most one runner tap every two ticks. Waiting at spawn is always safe.
                 if (probe.Tick % 2 == 0)
                 {
                     int entry = oldest[2 * Edge - 1, -DeathRow];

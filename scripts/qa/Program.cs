@@ -7,7 +7,7 @@ using Overlap.Simulation;
 if (args.Length == 2 && args[0] == "--replay")
 {
     var replay = Replay.Parse(File.ReadAllText(args[1]));
-    var copy = new GridSimulation(replay.Seed, replay.Tutorial, replay.Focus, replay.Sequence);
+    var copy = replay.CreateGame();
     foreach (var input in replay.Inputs()) copy.Step(input);
     Console.WriteLine($"Seed {replay.Seed}, tick {copy.Tick}, {copy.State}, streak {copy.Streak}, " +
                       $"edge {copy.Edge}, runner {copy.Runner}, Focus {copy.Focus.Charges}");

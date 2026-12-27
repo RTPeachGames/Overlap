@@ -43,7 +43,22 @@ namespace Overlap.Simulation
         private static readonly int[] WideLanes = { 0, 2, -2 };
         private static readonly int[] LateLanes = { 0, 2, -2, 3, -3 };
         public const int DeathRow = -4, GoalRow = 16, SpawnRow = 19;
-        public const double TickSeconds = 0.1;
+        public const double TickSeconds = 0.1, ArcadeSeconds = 0.075;
+        public double StepSeconds => Arcade ? ArcadeSeconds : TickSeconds;
+        public bool Arcade => Recording.Arcade;
+        public int FinishRow => Arcade && Tutorial ? 5 : GoalRow;
+        public const int Landing = -1;
+
+        // Fixed steps are safe resting places. Moving pieces take priority on overlap.
+        public bool HasStep(Cell c)
+        {
+            if (!Arcade || c.Y < 0 || c.Y > FinishRow) return false;
+            if (c.Y == 0) return c.X >= 1 && c.X < Edge;
+            if (c.Y <= 2) return c.X == 1;
+            if (Streak != 0 || c.Y % 4 == 3) return false;
+            int column = ((c.Y + 2) / 4) % 2;
+            return c.X == column || (c.Y % 4 == 1 && (c.X == 0 || c.X == 1));
+        }
         public const int ShooterPeriod = 2, CooldownTicks = 10;
         // Prototype budget per stage. Missed offers expire with the piece.
         public const int KnotBonusMs = 2000;
@@ -85,11 +100,11 @@ namespace Overlap.Simulation
         public IReadOnlyList<GridEvent> Events { get; }
 
         public GridSimulation(uint seed, bool tutorial = false, FocusSettings focus = null,
-            StageSequence sequence = null)
+            StageSequence sequence = null, bool arcade = false)
         {
             Focus = new SharedFocus(focus ?? FocusSettings.Default);
             Recording = new Replay(seed, tutorial, Focus.Settings,
-                tutorial ? StageSequence.Default : sequence ?? StageSequence.Default);
+                tutorial ? StageSequence.Default : sequence ?? StageSequence.Default, arcade);
             Pieces = pieces.AsReadOnly();
             Events = events.AsReadOnly();
             random = seed;
@@ -116,7 +131,12 @@ namespace Overlap.Simulation
             Preview = (Shape)Next(5);
             Runner = new Cell(Edge, 0);
             SupportId = 0;
-            Shooter = new Cell(-Edge, ShooterStartRow);
+            Shooter = new Cell(-Edge, Arcade ? 3 : ShooterStartRow);
+            if (Arcade)
+            {
+                lastFire -= CooldownTicks;
+                if (Streak == 0) Preview = Shape.Row;
+            }
             State = RoundState.Ready;
             if (!Tutorial) ValidateRoute();
         }
@@ -148,7 +168,7 @@ namespace Overlap.Simulation
             UpdateShooter(input);
             long stageAge = boardTime - stageStart;
             int interval = (Tutorial ? 35 : Stage.SpawnTicks) * 100;
-            if (stageAge % interval < advance)
+            if (!(Tutorial && Arcade) && stageAge % interval < advance)
             {
                 int[] lanes = Lanes;
                 int x = lanes[Next(lanes.Length)];
@@ -217,7 +237,7 @@ namespace Overlap.Simulation
                     break;
                 }
             }
-            return first;
+            return first == 0 && HasStep(target) ? Landing : first;
         }
 
         private void MovePieces(int advance)
@@ -260,12 +280,12 @@ namespace Overlap.Simulation
                 lastFire = Tick;
                 bool right = (input & Buttons.FireRight) != 0;
                 // The jam shoots from x + 6 even on the narrower tutorial board.
-                var muzzle = Shooter + new Cell(right ? 0 : Tutorial ? 6 : 2 * Edge, 0);
+                var muzzle = Shooter + new Cell(right ? 0 : Tutorial && !Arcade ? 6 : 2 * Edge, 0);
                 var velocity = new Cell(right ? 1 : -1, 0);
                 Spawn(Preview, 0, muzzle + velocity, velocity, PreviewHasKnot);
                 shotsFired++;
                 Shape next = (Shape)Next(5);
-                Preview = Repaired && shotsFired <= GoalRow ? Shape.Row : next;
+                Preview = (Arcade && Streak == 0) || (Repaired && shotsFired <= GoalRow) ? Shape.Row : next;
             }
         }
 
@@ -286,7 +306,7 @@ namespace Overlap.Simulation
                 Emit(Change.Reset, Runner);
                 return true;
             }
-            if (Runner.Y > DeathRow && Runner.Y < GoalRow) return false;
+            if (Runner.Y > DeathRow && Runner.Y < FinishRow) return false;
 
             if (Runner.Y <= DeathRow)
             {

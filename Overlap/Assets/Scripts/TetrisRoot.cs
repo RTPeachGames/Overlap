@@ -5,7 +5,7 @@ using UnityEngine;
 
 public class TetrisRoot : MonoBehaviour
 {
-    [Header("Shared Focus (Game, 10 ticks per second)")]
+    [Header("Shared Focus (Game, 75 ms per tick)")]
     [SerializeField, Min(1)] private int focusCapacity = FocusSettings.Default.Capacity;
     [SerializeField, Min(1)] private int focusDurationTicks = FocusSettings.Default.DurationTicks;
     [SerializeField, Range(1, 99)] private int focusSpeedPercent = FocusSettings.Default.SpeedPercent;
@@ -51,7 +51,7 @@ public class TetrisRoot : MonoBehaviour
                 Debug.LogWarning($"{error.Message} Using default stages with Second Chance off.", this);
             }
         }
-        game = new GridSimulation(unchecked((uint)Environment.TickCount), spawner.inTutorial, focus, sequence);
+        game = new GridSimulation(unchecked((uint)Environment.TickCount), spawner.inTutorial, focus, sequence, arcade: true);
         origin = new Vector3((runner.Spawn.x + shooter.Spawn.x) / 2, runner.Spawn.y, runner.Spawn.z);
         manager.menu.SetBlockImage((int)game.Preview);
         if (!game.Tutorial)
@@ -127,9 +127,9 @@ public class TetrisRoot : MonoBehaviour
         }
 
         elapsed += Time.deltaTime;
-        while (elapsed >= GridSimulation.TickSeconds && !game.Finished)
+        while (elapsed >= game.StepSeconds && !game.Finished)
         {
-            elapsed -= GridSimulation.TickSeconds;
+            elapsed -= game.StepSeconds;
             Advance(controls.ReadNext(game, Time.realtimeSinceStartupAsDouble));
         }
     }

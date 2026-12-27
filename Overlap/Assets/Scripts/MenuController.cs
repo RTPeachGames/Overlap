@@ -126,8 +126,8 @@ public class MenuController : MonoBehaviour
       var settings = focus.Settings;
       bool active = focus.ActiveTicks > 0;
       string status = active
-         ? $"<color=#96FFE0>Board {settings.SpeedPercent}%   {focus.ActiveTicks * GridSimulation.TickSeconds:0.0}s</color>"
-         : focus.UntilCharge > 0 ? $"Next +1   {focus.UntilCharge * GridSimulation.TickSeconds:0.0}s" : "Ready";
+         ? $"<color=#96FFE0>Board {settings.SpeedPercent}%   {focus.ActiveTicks * GridSimulation.ArcadeSeconds:0.0}s</color>"
+         : focus.UntilCharge > 0 ? $"Next +1   {focus.UntilCharge * GridSimulation.ArcadeSeconds:0.0}s" : "Ready";
       string rescue = hasSecondChance ? "\nSecond Chance ready" :
          Time.time < rescueUntil ? $"\nRescued   {Seconds(GridSimulation.RescuePenaltyMs)}" : "";
       focusLabel.text = $"FOCUS   {focus.Charges}/{settings.Capacity}\n{status}\n<size=75%>Q / R Shift / Pad South</size>{rescue}";

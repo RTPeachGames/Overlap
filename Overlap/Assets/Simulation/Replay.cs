@@ -9,7 +9,9 @@ namespace Overlap.Simulation
     // One scene run. Omit idle ticks but keep duration, including trailing silence.
     public sealed class Replay
     {
-        public const int Version = 6;
+        public const int Version = 7;
+        public bool Arcade { get; }
+        public GridSimulation CreateGame() => new GridSimulation(Seed, Tutorial, Focus, Sequence, Arcade);
         public uint Seed { get; }
         public bool Tutorial { get; }
         public FocusSettings Focus { get; }
@@ -18,8 +20,9 @@ namespace Overlap.Simulation
 
         private readonly List<(int tick, Buttons input)> inputs = new List<(int, Buttons)>();
 
-        internal Replay(uint seed, bool tutorial, FocusSettings focus, StageSequence sequence)
+        internal Replay(uint seed, bool tutorial, FocusSettings focus, StageSequence sequence, bool arcade)
         {
+            Arcade = arcade;
             Seed = seed;
             Tutorial = tutorial;
             Focus = focus;
@@ -36,7 +39,7 @@ namespace Overlap.Simulation
         {
             var text = new StringBuilder();
             int mode = Tutorial ? 1 : 0;
-            text.Append(FormattableString.Invariant($"Overlap {Version} {Seed} {mode} {Ticks} "));
+            text.Append(FormattableString.Invariant($"Overlap {(Arcade ? Version : 6)} {Seed} {mode} {Ticks} "));
             text.Append(FormattableString.Invariant($"{Focus.Capacity} {Focus.DurationTicks} {Focus.SpeedPercent} {Focus.RechargeTicks}\n"));
             if (!Tutorial)
             {
@@ -53,7 +56,7 @@ namespace Overlap.Simulation
         {
             using var reader = new StringReader(text);
             string[] header = (reader.ReadLine() ?? "").Split(' ');
-            if (header.Length != 9 || header[0] != "Overlap" || Number(header[1]) != Version ||
+            if (header.Length != 9 || header[0] != "Overlap" || (header[1] != "6" && header[1] != Version.ToString(CultureInfo.InvariantCulture)) ||
                 Number(header[3]) > 1 || Number(header[4]) > int.MaxValue)
                 throw new FormatException("Invalid or incompatible replay header.");
 
@@ -61,7 +64,7 @@ namespace Overlap.Simulation
                 Positive(header[8]));
             bool tutorial = Number(header[3]) == 1;
             var result = new Replay(Number(header[2]), tutorial, focus,
-                tutorial ? StageSequence.Default : ReadStages(reader))
+                tutorial ? StageSequence.Default : ReadStages(reader), header[1] != "6")
             {
                 Ticks = (int)Number(header[4])
             };
