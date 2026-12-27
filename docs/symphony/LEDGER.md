@@ -18,3 +18,15 @@ Verified identical RML with Rive 1.16.0 and exported locally, 10,716 bytes, no s
 ## Art review · #11
 
 Base f0f6239. Isolated local checkpoint 93c904cf81b41ba12c72f169a238784931bf2cdb in GH-11 only. **Pending human review, no integration.** Worker removed label. See docs/art/README.md, boards.svg and Temp/gh11/boards.png there. No production assets. Lead checked the rendered studies, matching 54 occupied locations, two crossings, the Hook preview and grayscale role exchange. XML references and local links resolve. Measured scale independently in Unity (see [geometry](../investigation/ARCHITECTURE.md)). Recommend testing A with glow off. Check tiny arrows under the runner and compare B's bright capsules with player markers at 24 px. Human recognition in motion and direction approval are open. #12 and downstream visual work stay gated. #3 depends only on #1 and #2.
+
+## Simulation · #3
+
+Base 0fd2ab4. Integrated 85ea6493f362ffd0e117446d32ff92d3f4c85326. Worker removed dispatch label, left Temp/symphony-report.md after index.lock denied. Lead reviewed the 25 files, verified against the exact project and committed in GH-3. See [grid and replay v1](../GRID.md). No scene, prefab, package or input settings changes.
+
+- Before extraction the lead's Game probe passed 14 checks including boarding from spawn, carry, pause, edge, both shots, two forced wins and forced death reload. Initial fixture failed exact float equality. Observed −2.500001 at start, corrected to 0.01 tolerance. See reference2/notes.md outside Git.
+- Worker reported 20 rule tests plus two smoke cases, a temporary scene test including death reload, and 325 unique GUIDs. Lead independently ran 22/22 Edit Mode, arm64 Mac build success and 1/1 temporary Metal Play Mode in Verify3/final. Checked seed 0 against actual sprites and positions for 11,648 units, 21 view reuses, Tutorial exit at tick 163 and Game swaps at 125 and 304. Injected role inputs via Advance, then checked automatic update and menu pause/resume. Five camera captures in play-final. No physical input or human latency comparison in this test.
+- Lead also ran Verify3/stress with Unity's bundled Roslyn and Mono. Across 256 seeded runs plus the two routes, replay matched events, state and pieces on 104,747 ticks. Only the original two authored wins were tested in Unity. The last-lane fallback still needs a progression sweep. Existing Escape and restart defect remains with #5.
+
+## Controls review scope
+
+For #4 check actual Input System actions and binding isolation for a shared keyboard and two independent Gamepad devices through Play Mode, including both roles and pause. The editor bundles com.unity.inputsystem 6.7.0. See its Documentation~/Testing.md and write-tests.md for event injection. macOS GameController reported zero physical controllers at preflight. Distinguish software verification, keyboard use and untested hardware. Human co-op sessions remain a separate gate. Preserve Opening, Tutorial skip and pause/restart graphs when choosing input handling.
